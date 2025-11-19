@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("SportZone_Blazor")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+e3f86222ad541e81b7f30f5e7d92ea3afdcafe0b")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+a710884a3856f3bf18439b8af7a9eac888622a27")]
 [assembly: System.Reflection.AssemblyProductAttribute("SportZone_Blazor")]
 [assembly: System.Reflection.AssemblyTitleAttribute("SportZone_Blazor")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]
