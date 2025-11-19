@@ -1,8 +1,8 @@
 {
   "version": 2,
-  "dgSpecHash": "cs8UKprO7Ss=",
+  "dgSpecHash": "r3Mvg9em74w=",
   "success": true,
-  "projectFilePath": "C:\\Users\\huangfan\\Downloads\\SPORTZONE\\SportZone_Blazor\\SportZone_Blazor.csproj",
+  "projectFilePath": "C:\\Users\\huangfan\\Downloads\\SPORTZONE_Blazor\\SportZone_Blazor\\SportZone_Blazor.csproj",
   "expectedPackageFiles": [
     "C:\\Users\\huangfan\\.nuget\\packages\\microsoft.aspnetcore.authorization\\8.0.11\\microsoft.aspnetcore.authorization.8.0.11.nupkg.sha512",
     "C:\\Users\\huangfan\\.nuget\\packages\\microsoft.aspnetcore.components\\8.0.11\\microsoft.aspnetcore.components.8.0.11.nupkg.sha512",
