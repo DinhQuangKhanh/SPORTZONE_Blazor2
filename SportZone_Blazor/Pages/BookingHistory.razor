@@ -1,0 +1,308 @@
+@page "/booking-history"
+
+@using System.Text.Json
+@using SportZone_Blazor.Models
+@inject IBookingService BookingService
+@inject IJSRuntime JSRuntime
+@inject NavigationManager NavigationManager
+
+<PageTitle>Lịch sử đặt sân - SportZone</PageTitle>
+
+<AppHeader />
+
+<div class="booking-history-page">
+    <section class="history-hero">
+        <div>
+            <p class="eyebrow">Quản lý đặt sân</p>
+            <h1>Lịch sử đặt sân</h1>
+            <p>Theo dõi toàn bộ lượt đặt sân, trạng thái thanh toán và thông tin chi tiết chỉ trong một màn hình.</p>
+        </div>
+        <div class="hero-actions">
+            <button class="btn btn-secondary" @onclick="@(() => NavigationManager.NavigateTo("/field-list"))">Đặt sân mới</button>
+            <button class="btn btn-ghost" @onclick="RefreshAsync" disabled="@(!_userId.HasValue || _loading)">Làm mới</button>
+        </div>
+    </section>
+
+    <section class="history-filter">
+        <form class="lookup-form" @onsubmit="HandleLookup" @onsubmit:preventDefault>
+            <div class="form-control">
+                <label for="user-id">Mã người dùng</label>
+                <input id="user-id"
+                       type="number"
+                       placeholder="Nhập mã SportZone (VD: 1024)"
+                       @bind="_userIdInput"
+                       min="1" />
+            </div>
+            <div class="form-actions">
+                <button type="submit" class="btn btn-primary" disabled="@_loading">
+                    @(_loading ? "Đang tải..." : "Xem lịch sử")
+                </button>
+                <button type="button" class="btn btn-ghost" @onclick="ResetLookup" disabled="@_loading">Xoá</button>
+            </div>
+        </form>
+        <p class="helper-text">
+            SportZone sẽ tự động điền mã nếu bạn đã đăng nhập trước đó trên trình duyệt này.
+        </p>
+    </section>
+
+    @if (!string.IsNullOrEmpty(_error))
+    {
+        <div class="state-card state-card--error">
+            <h2>Không thể tải lịch sử</h2>
+            <p>@_error</p>
+            <button class="btn btn-primary" @onclick="RefreshAsync" disabled="@_loading">Thử lại</button>
+        </div>
+    }
+    else if (_loading)
+    {
+        <div class="state-card">
+            <div class="spinner"></div>
+            <p>Đang tải lịch sử đặt sân...</p>
+        </div>
+    }
+    else if (!_userId.HasValue)
+    {
+        <div class="state-card state-card--muted">
+            <h2>Nhập mã khách hàng để xem lịch sử</h2>
+            <p>Chúng tôi cần mã người dùng để lấy dữ liệu chính xác từ hệ thống.</p>
+        </div>
+    }
+    else if (_bookings.Count == 0)
+    {
+        <div class="state-card state-card--muted">
+            <h2>Chưa có lượt đặt sân</h2>
+            <p>Bạn chưa hoàn tất đặt sân nào với SportZone. Hãy khám phá danh sách sân ngay!</p>
+            <button class="btn btn-primary" @onclick="@(() => NavigationManager.NavigateTo("/field-list"))">Tìm sân</button>
+        </div>
+    }
+    else
+    {
+        <section class="history-stats">
+            <div class="stat-card">
+                <span class="stat-label">Tổng lượt đặt</span>
+                <span class="stat-value">@_bookings.Count</span>
+            </div>
+            <div class="stat-card">
+                <span class="stat-label">Sắp diễn ra</span>
+                <span class="stat-value">@_upcomingCount</span>
+            </div>
+            <div class="stat-card">
+                <span class="stat-label">Hoàn tất</span>
+                <span class="stat-value">@_completedCount</span>
+            </div>
+            <div class="stat-card">
+                <span class="stat-label">Tổng chi phí</span>
+                <span class="stat-value">@_totalAmount.ToString("N0") VNĐ</span>
+            </div>
+        </section>
+
+        <p class="refreshed-at">Cập nhật lần cuối: @_lastRefreshed.ToString("HH:mm:ss dd/MM/yyyy")</p>
+
+        <section class="booking-list">
+            @foreach (var booking in _bookings)
+            {
+                <article class="booking-card">
+                    <header>
+                        <div>
+                            <p class="booking-id">#@booking.BookingId</p>
+                            <h3>@(booking.Title ?? booking.FieldName ?? "Đặt sân SportZone")</h3>
+                            <p class="booking-location">@booking.FacilityName · @(booking.FacilityAddress ?? "Đang cập nhật địa chỉ")</p>
+                        </div>
+                        <div class="status-stack">
+                            <span class="status-chip @GetBookingStatusClass(booking.Status)">
+                                @GetBookingStatusLabel(booking.Status)
+                            </span>
+                            <span class="status-chip status-chip--outline @GetPaymentStatusClass(booking.StatusPayment)">
+                                @GetPaymentStatusLabel(booking.StatusPayment)
+                            </span>
+                        </div>
+                    </header>
+
+                    <div class="booking-details">
+                        <div>
+                            <span class="detail-label">Ngày thi đấu</span>
+                            <span class="detail-value">@FormatDate(booking.Date)</span>
+                        </div>
+                        <div>
+                            <span class="detail-label">Khung giờ</span>
+                            <span class="detail-value">@FormatTimeRange(booking.StartTime, booking.EndTime)</span>
+                        </div>
+                        <div>
+                            <span class="detail-label">Tổng tiền</span>
+                            <span class="detail-value">@FormatCurrency(booking.TotalAmount)</span>
+                        </div>
+                        <div>
+                            <span class="detail-label">Khách</span>
+                            <span class="detail-value">@((booking.GuestName ?? booking.CustomerName) ?? "Đang cập nhật")</span>
+                        </div>
+                    </div>
+
+                    @if (booking.Services?.Count > 0)
+                    {
+                        <div class="service-tags">
+                            @foreach (var service in booking.Services)
+                            {
+                                <span class="service-chip">@service.ServiceName (@FormatCurrency(service.TotalPrice))</span>
+                            }
+                        </div>
+                    }
+
+                    @if (!string.IsNullOrWhiteSpace(booking.Notes))
+                    {
+                        <p class="booking-notes">
+                            <strong>Ghi chú:</strong> @booking.Notes
+                        </p>
+                    }
+                </article>
+            }
+        </section>
+    }
+</div>
+
+@code {
+    private readonly List<BookingResponseModel> _bookings = new();
+    private string _userIdInput = string.Empty;
+    private int? _userId;
+    private bool _loading;
+    private string? _error;
+    private DateTime _lastRefreshed = DateTime.Now;
+
+    private int _upcomingCount => _bookings.Count(b => b.Date >= DateOnly.FromDateTime(DateTime.Today));
+    private int _completedCount => _bookings.Count(b => string.Equals(b.Status, "Completed", StringComparison.OrdinalIgnoreCase));
+    private decimal _totalAmount => _bookings.Sum(b => b.TotalAmount ?? 0m);
+
+    protected override async Task OnInitializedAsync()
+    {
+        await TryPrefillUserAsync();
+        if (_userId.HasValue)
+        {
+            await RefreshAsync();
+        }
+    }
+
+    private async Task TryPrefillUserAsync()
+    {
+        try
+        {
+            var json = await JSRuntime.InvokeAsync<string>("localStorage.getItem", "user");
+            if (string.IsNullOrWhiteSpace(json))
+            {
+                return;
+            }
+
+            using var document = JsonDocument.Parse(json);
+            if (document.RootElement.TryGetProperty("userId", out var userIdProperty) &&
+                userIdProperty.TryGetInt32(out var parsed))
+            {
+                _userId = parsed;
+                _userIdInput = parsed.ToString();
+            }
+        }
+        catch
+        {
+            // Ignore parsing issues; user can input manually.
+        }
+    }
+
+    private async Task HandleLookup()
+    {
+        _error = null;
+
+        if (!int.TryParse(_userIdInput, out var parsedId) || parsedId <= 0)
+        {
+            _error = "Mã người dùng không hợp lệ. Vui lòng kiểm tra lại.";
+            return;
+        }
+
+        _userId = parsedId;
+        await RefreshAsync();
+    }
+
+    private async Task RefreshAsync()
+    {
+        if (!_userId.HasValue)
+        {
+            _error = "Vui lòng nhập mã người dùng để tiếp tục.";
+            return;
+        }
+
+        _loading = true;
+        _error = null;
+
+        try
+        {
+            var result = await BookingService.GetBookingHistoryAsync(_userId.Value);
+            _bookings.Clear();
+            _bookings.AddRange(result.OrderByDescending(b => b.Date).ThenByDescending(b => b.StartTime));
+            _lastRefreshed = DateTime.Now;
+        }
+        catch (Exception ex)
+        {
+            _error = $"Không thể tải lịch sử: {ex.Message}";
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private void ResetLookup()
+    {
+        _userId = null;
+        _userIdInput = string.Empty;
+        _bookings.Clear();
+        _error = null;
+    }
+
+    private static string FormatDate(DateOnly? date) =>
+        date?.ToString("dd/MM/yyyy") ?? "Đang cập nhật";
+
+    private static string FormatTimeRange(TimeOnly? start, TimeOnly? end)
+    {
+        if (start is null && end is null)
+        {
+            return "Đang cập nhật";
+        }
+
+        return $"{start?.ToString("HH:mm") ?? "??:??"} - {end?.ToString("HH:mm") ?? "??:??"}";
+    }
+
+    private static string FormatCurrency(decimal? amount) =>
+        amount.HasValue ? $"{amount.Value:N0} VNĐ" : "Đang cập nhật";
+
+    private static string GetBookingStatusClass(string? status) =>
+        status?.ToLowerInvariant() switch
+        {
+            "completed" => "status-chip--success",
+            "pending" => "status-chip--warning",
+            "cancelled" => "status-chip--muted",
+            _ => "status-chip--muted"
+        };
+
+    private static string GetBookingStatusLabel(string? status) =>
+        status?.ToLowerInvariant() switch
+        {
+            "completed" => "Hoàn tất",
+            "pending" => "Chờ xác nhận",
+            "cancelled" => "Đã hủy",
+            _ => "Đang cập nhật"
+        };
+
+    private static string GetPaymentStatusClass(string? status) =>
+        status?.ToLowerInvariant() switch
+        {
+            "paid" => "status-chip--success",
+            "partiallypaid" => "status-chip--warning",
+            "unpaid" => "status-chip--muted",
+            _ => "status-chip--outline-muted"
+        };
+
+    private static string GetPaymentStatusLabel(string? status) =>
+        status?.ToLowerInvariant() switch
+        {
+            "paid" => "Đã thanh toán",
+            "partiallypaid" => "Thanh toán một phần",
+            "unpaid" => "Chưa thanh toán",
+            _ => "Trạng thái chưa rõ"
+        };
+}

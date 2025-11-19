@@ -1,0 +1,334 @@
+@page "/facility/{FacilityId:int}"
+
+@using SportZone_Blazor.Models
+@inject IFacilityService FacilityService
+@inject NavigationManager NavigationManager
+
+<PageTitle>@PageTitleText</PageTitle>
+
+<AppHeader />
+
+<div class="facility-detail-page">
+    @if (_loading)
+    {
+        <div class="state-card">
+            <div class="spinner"></div>
+            <p>Đang tải thông tin cơ sở...</p>
+        </div>
+    }
+    else if (!string.IsNullOrEmpty(_error))
+    {
+        <div class="state-card state-card--error">
+            <h1>Không thể tải cơ sở</h1>
+            <p>@_error</p>
+            <button class="btn btn-primary" @onclick="Reload">Thử lại</button>
+            <button class="btn btn-ghost" @onclick="NavigateBack">Quay lại danh sách</button>
+        </div>
+    }
+    else if (_facility is null)
+    {
+        <div class="state-card state-card--error">
+            <h1>Không tìm thấy cơ sở</h1>
+            <p>SportZone không tìm thấy cơ sở bạn yêu cầu. Vui lòng quay lại danh sách sân.</p>
+            <button class="btn btn-primary" @onclick="NavigateBack">Quay lại</button>
+        </div>
+    }
+    else
+    {
+        <div class="facility-detail">
+            <section class="facility-hero" style="background-image:url('@PrimaryImage');">
+                <div class="facility-hero__overlay">
+                    <p class="breadcrumbs">
+                        <a href="/">Trang chủ</a>
+                        <span>·</span>
+                        <a href="/field-list">Danh sách sân</a>
+                        <span>·</span>
+                        <span>@_facility.Name</span>
+                    </p>
+                    <h1>@_facility.Name</h1>
+                    <p class="lead">@(_facility.Description ?? "Đang cập nhật mô tả chi tiết cho cơ sở này.")</p>
+
+                    @if (_facility.CategoryFields.Count > 0)
+                    {
+                        <div class="hero-tags">
+                            @foreach (var category in _facility.CategoryFields)
+                            {
+                                <span class="category-tag">@category.CategoryFieldName</span>
+                            }
+                        </div>
+                    }
+
+                    <div class="hero-actions">
+                        <button class="btn btn-primary" @onclick="NavigateToBooking">Đặt sân ngay</button>
+                        <a class="btn btn-secondary" href="#facility-fields">Xem các sân</a>
+                        @if (!string.IsNullOrWhiteSpace(_facility.Address))
+                        {
+                            <a class="btn btn-ghost" target="_blank" rel="noreferrer" href="@MapUrl">
+                                Xem bản đồ
+                            </a>
+                        }
+                    </div>
+                </div>
+            </section>
+
+            @if (_facility.ImageUrls.Count > 0)
+            {
+                <section class="facility-gallery">
+                    <div class="gallery-main">
+                        <img src="@PrimaryImage" alt="@_facility.Name" loading="lazy" />
+                    </div>
+                    @if (SecondaryImages.Any())
+                    {
+                        <div class="gallery-thumbs">
+                            @foreach (var image in SecondaryImages)
+                            {
+                                <img src="@image" alt="@_facility.Name" loading="lazy" />
+                            }
+                        </div>
+                    }
+                </section>
+            }
+
+            <section class="facility-insights">
+                <div class="insight-card">
+                    <span class="insight-label">Giờ mở cửa</span>
+                    <span class="insight-value">@FormatTimeRange(_facility.OpenTime, _facility.CloseTime)</span>
+                    <p>Luôn cập nhật lịch hoạt động để khách dễ dàng lựa chọn.</p>
+                </div>
+                <div class="insight-card">
+                    <span class="insight-label">Số sân đang hoạt động</span>
+                    <span class="insight-value">@_facility.Fields.Count</span>
+                    <p>Tối ưu cho việc đặt sân liên tục trong ngày.</p>
+                </div>
+                <div class="insight-card">
+                    <span class="insight-label">Loại hình thể thao</span>
+                    <span class="insight-value">@_facility.CategoryFields.Count</span>
+                    <p>Đáp ứng đa dạng nhu cầu luyện tập và thi đấu.</p>
+                </div>
+                <div class="insight-card">
+                    <span class="insight-label">Mã chủ sân</span>
+                    <span class="insight-value">#@_facility.OwnerUserId</span>
+                    <p>Liên hệ trực tiếp để đặt lịch sự kiện đặc biệt.</p>
+                </div>
+            </section>
+
+            <section class="facility-info-grid">
+                <article class="info-card">
+                    <h2>Địa chỉ</h2>
+                    <p class="info-primary">@(_facility.Address ?? "Đang cập nhật địa chỉ")</p>
+                    <p>Khách có thể mở Google Maps để xem hướng di chuyển chi tiết.</p>
+                    @if (!string.IsNullOrWhiteSpace(_facility.Address))
+                    {
+                        <a class="text-link" target="_blank" rel="noreferrer" href="@MapUrl">
+                            Mở trong Google Maps →
+                        </a>
+                    }
+                </article>
+                <article class="info-card">
+                    <h2>Giới thiệu</h2>
+                    <p>@(_facility.Subdescription ?? "Cơ sở hiện chưa có phần mô tả ngắn. Hãy liên hệ quản trị viên để cập nhật thông tin thu hút khách hơn.")</p>
+                </article>
+                <article class="info-card">
+                    <h2>Tiện ích nổi bật</h2>
+                    <ul>
+                        <li>Hệ thống đặt sân trực tuyến SportZone</li>
+                        <li>Theo dõi lịch trống theo thời gian thực</li>
+                        <li>Tích hợp thanh toán điện tử an toàn</li>
+                        <li>Hỗ trợ xuất hóa đơn và hoàn tiền</li>
+                    </ul>
+                </article>
+                <article class="info-card">
+                    <h2>Liên hệ</h2>
+                    <p>SportZone đang hoàn thiện hồ sơ liên hệ công khai. Vui lòng đặt sân trực tiếp để được hỗ trợ nhanh nhất.</p>
+                    <button class="btn btn-secondary" @onclick="NavigateToBooking">Đặt sân / Gửi yêu cầu</button>
+                </article>
+            </section>
+
+            <section class="facility-story">
+                <div>
+                    <p class="eyebrow">Về cơ sở</p>
+                    <h2>Không gian luyện tập chuẩn hoá</h2>
+                    <p>@(_facility.Description ?? "Cơ sở đang trong giai đoạn cập nhật mô tả chi tiết. Tuy nhiên SportZone đã xác thực chất lượng sân và lịch hoạt động.")</p>
+                </div>
+                <div class="story-highlights">
+                    <div>
+                        <span class="story-value">@_facility.Fields.Count</span>
+                        <span class="story-label">Sân hoạt động</span>
+                    </div>
+                    <div>
+                        <span class="story-value">@_facility.CategoryFields.Count</span>
+                        <span class="story-label">Loại hình thể thao</span>
+                    </div>
+                    <div>
+                        <span class="story-value">@(_facility.ImageUrls.Count == 0 ? "∞" : _facility.ImageUrls.Count.ToString())</span>
+                        <span class="story-label">Góc nhìn trực quan</span>
+                    </div>
+                </div>
+            </section>
+
+            <section class="facility-fields" id="facility-fields">
+                <div class="section-header">
+                    <div>
+                        <p class="eyebrow">Danh sách sân</p>
+                        <h2>Các sân đang mở đặt lịch</h2>
+                        <p>Chọn sân phù hợp và đặt lịch trong vài bước với SportZone.</p>
+                    </div>
+                    <button class="btn btn-primary" @onclick="NavigateToBooking">Đặt sân ngay</button>
+                </div>
+
+                @if (_facility.Fields.Count == 0)
+                {
+                    <div class="state-card state-card--muted">
+                        <h3>Chưa có sân nào được cấu hình</h3>
+                        <p>Chủ sân có thể thêm sân trong trang quản trị để khách hàng đặt lịch.</p>
+                    </div>
+                }
+                else
+                {
+                    <div class="fields-grid">
+                        @foreach (var field in _facility.Fields)
+                        {
+                            <article class="facility-field-card">
+                                <div class="facility-field-card__header">
+                                    <div>
+                                        <h3>@(field.FieldName ?? $"Sân {field.FieldId}")</h3>
+                                        <p>@(field.CategoryName ?? "Đang cập nhật loại sân")</p>
+                                    </div>
+                                    <span class="status-chip @GetFieldStatusClass(field)">
+                                        @GetFieldStatusText(field)
+                                    </span>
+                                </div>
+                                <p class="facility-field-card__description">@(
+                                    field.Description ?? "Chưa có mô tả cụ thể cho sân này."
+                                )</p>
+                                <dl class="facility-field-card__meta">
+                                    <div>
+                                        <dt>Mã sân</dt>
+                                        <dd>#@field.FieldId</dd>
+                                    </div>
+                                    <div>
+                                        <dt>Danh mục</dt>
+                                        <dd>@(field.CategoryName ?? "Đang cập nhật")</dd>
+                                    </div>
+                                    <div>
+                                        <dt>Đặt sân</dt>
+                                        <dd>@(field.IsBookingEnable == false ? "Tạm khóa" : "Mở đặt")</dd>
+                                    </div>
+                                </dl>
+                                <div class="facility-field-card__actions">
+                                    <button class="btn btn-secondary" @onclick="NavigateToBooking" disabled="@(field.IsBookingEnable == false)">
+                                        @(field.IsBookingEnable == false ? "Đang bảo trì" : "Đặt sân này")
+                                    </button>
+                                </div>
+                            </article>
+                        }
+                    </div>
+                }
+            </section>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter]
+    public int FacilityId { get; set; }
+
+    private FacilityDetailModel? _facility;
+    private bool _loading = true;
+    private string? _error;
+
+    private string PageTitleText => _facility?.Name is { Length: > 0 } name
+        ? $"{name} - SportZone"
+        : "Thông tin cơ sở - SportZone";
+
+    private string PrimaryImage => _facility?.ImageUrls.FirstOrDefault()
+        ?? "https://placehold.co/1200x600?text=SportZone";
+
+    private IEnumerable<string> SecondaryImages =>
+        _facility?.ImageUrls.Skip(1).Take(4) ?? Array.Empty<string>();
+
+    private string MapUrl => string.IsNullOrWhiteSpace(_facility?.Address)
+        ? "https://maps.google.com"
+        : $"https://www.google.com/maps/search/?api=1&query={Uri.EscapeDataString(_facility.Address)}";
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await LoadFacilityAsync();
+    }
+
+    private async Task LoadFacilityAsync()
+    {
+        _loading = true;
+        _error = null;
+
+        try
+        {
+            _facility = await FacilityService.GetFacilityAsync(FacilityId);
+            if (_facility is null)
+            {
+                _error = "Cơ sở đã bị xoá hoặc không khả dụng.";
+            }
+        }
+        catch (Exception ex)
+        {
+            _error = $"Đã xảy ra lỗi: {ex.Message}";
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private string FormatTimeRange(string? openTime, string? closeTime)
+    {
+        if (string.IsNullOrWhiteSpace(openTime) && string.IsNullOrWhiteSpace(closeTime))
+        {
+            return "Đang cập nhật";
+        }
+
+        return $"{FormatTime(openTime)} - {FormatTime(closeTime)}";
+    }
+
+    private static string FormatTime(string? time)
+    {
+        if (string.IsNullOrWhiteSpace(time))
+        {
+            return "??:??";
+        }
+
+        return TimeOnly.TryParse(time, out var parsed)
+            ? parsed.ToString("HH:mm")
+            : time;
+    }
+
+    private string GetFieldStatusClass(FieldSummaryModel field) =>
+        field.IsBookingEnable switch
+        {
+            true => "status-chip--success",
+            false => "status-chip--warning",
+            _ => "status-chip--muted"
+        };
+
+    private string GetFieldStatusText(FieldSummaryModel field) =>
+        field.IsBookingEnable switch
+        {
+            true => "Đang nhận đặt",
+            false => "Tạm khóa",
+            _ => "Đang cập nhật"
+        };
+
+    private void NavigateToBooking()
+    {
+        NavigationManager.NavigateTo($"/booking/{FacilityId}");
+    }
+
+    private void NavigateBack()
+    {
+        NavigationManager.NavigateTo("/field-list");
+    }
+
+    private async Task Reload()
+    {
+        await LoadFacilityAsync();
+    }
+}
