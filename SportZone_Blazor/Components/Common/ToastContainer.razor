@@ -1,0 +1,91 @@
+@inject IToastService ToastService
+@implements IDisposable
+
+<div class="toast-container position-fixed bottom-0 end-0 p-3" style="z-index: 11;">
+    @foreach (var toast in _toasts)
+    {
+        <div class="toast show @GetToastClass(toast.Type)" role="alert">
+            <div class="toast-header">
+                <strong class="me-auto">@GetToastTitle(toast.Type)</strong>
+                <small>Vừa xong</small>
+                <button type="button" class="btn-close" @onclick="() => RemoveToast(toast.Id)"></button>
+            </div>
+            <div class="toast-body">
+                @toast.Message
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private readonly List<ToastMessage> _toasts = new();
+    private readonly Dictionary<string, Timer> _timers = new();
+
+    protected override void OnInitialized()
+    {
+        ToastService.OnShow += HandleShow;
+        ToastService.OnHide += HandleHide;
+    }
+
+    private void HandleShow(ToastMessage toast)
+    {
+        _toasts.Add(toast);
+        StateHasChanged();
+
+        var timer = new Timer(_ => RemoveToast(toast.Id), null, 5000, Timeout.Infinite);
+        _timers[toast.Id] = timer;
+    }
+
+    private void HandleHide(string id)
+    {
+        RemoveToast(id);
+    }
+
+    private void RemoveToast(string id)
+    {
+        var toast = _toasts.FirstOrDefault(t => t.Id == id);
+        if (toast is not null)
+        {
+            _toasts.Remove(toast);
+            
+            if (_timers.TryGetValue(id, out var timer))
+            {
+                timer.Dispose();
+                _timers.Remove(id);
+            }
+            
+            InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private static string GetToastClass(ToastType type) => type switch
+    {
+        ToastType.Success => "bg-success text-white",
+        ToastType.Error => "bg-danger text-white",
+        ToastType.Warning => "bg-warning",
+        ToastType.Info => "bg-info text-white",
+        _ => ""
+    };
+
+    private static string GetToastTitle(ToastType type) => type switch
+    {
+        ToastType.Success => "Thành công",
+        ToastType.Error => "Lỗi",
+        ToastType.Warning => "Cảnh báo",
+        ToastType.Info => "Thông tin",
+        _ => "Thông báo"
+    };
+
+    public void Dispose()
+    {
+        ToastService.OnShow -= HandleShow;
+        ToastService.OnHide -= HandleHide;
+        
+        foreach (var timer in _timers.Values)
+        {
+            timer.Dispose();
+        }
+        _timers.Clear();
+    }
+}
+

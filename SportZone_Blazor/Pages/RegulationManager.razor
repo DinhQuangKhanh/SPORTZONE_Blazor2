@@ -1,131 +1,465 @@
 @page "/regulation-manager"
+@attribute [Authorize(Roles = "3")] // Admin only
+@inject IRegulationSystemManagementService RegulationManagement
+@inject IToastService Toast
+@inject AuthenticationStateProvider AuthStateProvider
+@inject NavigationManager Navigation
+@using SportZone.Shared.DTOs
+@using SportZone_Blazor.Models
 
-<PageTitle>Quản lý quy định - SportZone</PageTitle>
+<PageTitle>Quản lý quy định hệ thống</PageTitle>
 
-<div class="admin-page regulation-manager">
-    <div class="admin-header">
+<section class="mb-4">
+    <div class="d-flex justify-content-between align-items-center">
         <div>
-            <h1>Quy định & chính sách</h1>
-            <p class="subtitle">Cập nhật quy định áp dụng cho cơ sở và thông báo đến đội ngũ vận hành.</p>
+            <h1 class="mb-1">QUẢN LÝ QUY ĐỊNH HỆ THỐNG</h1>
+            <p class="text-secondary">Quản lý các quy định và chính sách của hệ thống</p>
         </div>
-        <div class="regulation-actions">
-            <button class="btn btn-primary" disabled title="Tính năng đang phát triển">+ Thêm quy định</button>
+        <button class="btn btn-success" @onclick="ShowCreateModal">
+            <span class="bi bi-plus-circle me-2"></span>Thêm quy định
+        </button>
+    </div>
+</section>
+
+@if (_isLoading)
+{
+    <LoadingIndicator Message="Đang tải quy định..." />
+}
+else if (!string.IsNullOrWhiteSpace(_error))
+{
+    <div class="alert alert-danger">@_error</div>
+}
+else
+{
+    <div class="card mb-4">
+        <div class="card-body">
+            <div class="row g-3 align-items-end mb-3">
+                <div class="col-md-6">
+                    <label class="form-label">Tìm kiếm</label>
+                    <InputText @bind-Value="_searchTerm" @bind:after="FilterRegulations" class="form-control" placeholder="Tìm kiếm theo tên hoặc mô tả..." />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">Trạng thái</label>
+                    <InputSelect @bind-Value="_filterStatus" class="form-select" @onchange="FilterRegulations">
+                        <option value="">Tất cả</option>
+                        <option value="active">Hoạt động</option>
+                        <option value="inactive">Tạm dừng</option>
+                    </InputSelect>
+                </div>
+                <div class="col-md-3 text-end">
+                    <button class="btn btn-outline-secondary" @onclick="ClearFilter">Xóa bộ lọc</button>
+                </div>
+            </div>
         </div>
     </div>
 
-    <div class="regulation-toolbar">
-        <div class="search-input-wrapper">
-            <input type="search"
-                   placeholder="Tìm theo tiêu đề, phạm vi áp dụng hoặc trạng thái"
-                   @bind="_searchTerm"
-                   @bind:event="oninput"
-                   class="search-input" />
-            @if (!string.IsNullOrWhiteSpace(_searchTerm))
-            {
-                <button type="button" class="clear-search" @onclick="ClearSearch">✕</button>
-            }
+    <div class="card">
+        <div class="card-header">
+            <h5 class="mb-0">
+                <span class="bi bi-file-text me-2"></span>
+                Danh sách quy định
+            </h5>
         </div>
-        <label class="filter-select">
-            <span>Trạng thái</span>
-            <select @bind="_statusFilter">
-                <option value="all">Tất cả</option>
-                <option value="active">Đang hiệu lực</option>
-                <option value="draft">Nháp</option>
-                <option value="archived">Ngừng áp dụng</option>
-            </select>
-        </label>
-    </div>
-
-    <div class="regulation-list">
-        @foreach (var regulation in FilteredRegulations)
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-hover mb-0">
+                    <thead class="table-success">
+                        <tr>
+                            <th class="px-4">STT</th>
+                            <th class="px-4">Tên quy định</th>
+                            <th class="px-4">Mô tả</th>
+                            <th class="px-4">Ngày tạo</th>
+                            <th class="px-4">Trạng thái</th>
+                            <th class="px-4">Thao tác</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (_displayedRegulations.Any())
+                        {
+                            @foreach (var (regulation, index) in _displayedRegulations.Select((r, i) => (r, i)))
+                            {
+                                <tr>
+                                    <td class="px-4">@((_currentPage - 1) * _itemsPerPage + index + 1)</td>
+                                    <td class="px-4">
+                                        <strong>@regulation.Title</strong>
+                                    </td>
+                                    <td class="px-4">
+                                        <span class="text-muted">
+                                            @(string.IsNullOrWhiteSpace(regulation.Description) ? "Không có mô tả" : 
+                                                (regulation.Description.Length > 100 ? regulation.Description.Substring(0, 100) + "..." : regulation.Description))
+                                        </span>
+                                    </td>
+                                    <td class="px-4">
+                                        @if (regulation.CreateAt.HasValue)
+                                        {
+                                            <span>@regulation.CreateAt.Value.ToString("dd/MM/yyyy")</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="text-muted">N/A</span>
+                                        }
+                                    </td>
+                                    <td class="px-4">
+                                        @if (regulation.Status == "active" || regulation.Status == "Active")
+                                        {
+                                            <span class="badge bg-success-subtle text-success-emphasis">Hoạt động</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge bg-secondary-subtle text-secondary-emphasis">Tạm dừng</span>
+                                        }
+                                    </td>
+                                    <td class="px-4">
+                                        <div class="btn-group" role="group">
+                                            <button class="btn btn-sm btn-outline-primary" @onclick="() => ShowEditModal(regulation)" title="Chỉnh sửa">
+                                                <span class="bi bi-pencil"></span>
+                                            </button>
+                                            <button class="btn btn-sm btn-outline-danger" @onclick="() => ShowDeleteConfirm(regulation)" title="Xóa">
+                                                <span class="bi bi-trash"></span>
+                                            </button>
+                                        </div>
+                                    </td>
+                                </tr>
+                            }
+                        }
+                        else
+                        {
+                            <tr>
+                                <td colspan="6" class="text-center py-4 text-muted">
+                                    Không có quy định nào
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        @if (_totalPages > 1)
         {
-            <article class="regulation-card">
-                <header>
-                    <div>
-                        <h2>@regulation.Title</h2>
-                        <span class="regulation-meta">Áp dụng: @regulation.Scope</span>
+            <div class="card-footer">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div class="d-flex align-items-center gap-2">
+                        <span class="text-muted">Hiển thị:</span>
+                        <InputSelect @bind-Value="_itemsPerPage" class="form-select form-select-sm" style="width: auto;" @onchange="OnItemsPerPageChanged">
+                            <option value="5">5</option>
+                            <option value="10">10</option>
+                            <option value="25">25</option>
+                            <option value="50">50</option>
+                        </InputSelect>
                     </div>
-                    <span class="status-badge @GetStatusClass(regulation.Status)">@GetStatusLabel(regulation.Status)</span>
-                </header>
-                <p>@regulation.Description</p>
-                <footer>
-                    <span>Cập nhật: @regulation.UpdatedAt.ToString("dd/MM/yyyy")</span>
-                    <button class="btn-light" disabled>Chi tiết</button>
-                </footer>
-            </article>
-        }
-
-        @if (!FilteredRegulations.Any())
-        {
-            <div class="regulation-empty">Chưa có quy định nào trùng khớp với bộ lọc hiện tại.</div>
+                    <nav>
+                        <ul class="pagination mb-0">
+                            <li class="page-item @(_currentPage == 1 ? "disabled" : "")">
+                                <button class="page-link" @onclick="() => ChangePage(_currentPage - 1)" disabled="@(_currentPage == 1)">Trước</button>
+                            </li>
+                            @for (int i = Math.Max(1, _currentPage - 2); i <= Math.Min(_totalPages, _currentPage + 2); i++)
+                            {
+                                var pageNum = i;
+                                <li class="page-item @(_currentPage == pageNum ? "active" : "")">
+                                    <button class="page-link" @onclick="() => ChangePage(pageNum)">@pageNum</button>
+                                </li>
+                            }
+                            <li class="page-item @(_currentPage == _totalPages ? "disabled" : "")">
+                                <button class="page-link" @onclick="() => ChangePage(_currentPage + 1)" disabled="@(_currentPage == _totalPages)">Sau</button>
+                            </li>
+                        </ul>
+                    </nav>
+                    <div class="text-muted">
+                        Trang @_currentPage / @_totalPages
+                    </div>
+                </div>
+            </div>
         }
     </div>
-</div>
+}
+
+<Modal IsVisible="_showModal" Title="@_modalTitle" Size="ModalSize.Large" OnClose="CloseModal">
+    <ChildContent>
+        <EditForm Model="_formModel" OnValidSubmit="HandleSubmitAsync">
+            <DataAnnotationsValidator />
+            
+            <div class="row g-3">
+                <div class="col-12">
+                    <label class="form-label">Tên quy định <span class="text-danger">*</span></label>
+                    <InputText @bind-Value="_formModel.Title" class="form-control" />
+                    <ValidationMessage For="@(() => _formModel.Title)" />
+                </div>
+                <div class="col-12">
+                    <label class="form-label">Mô tả <span class="text-danger">*</span></label>
+                    <InputTextArea @bind-Value="_formModel.Description" class="form-control" rows="4" />
+                    <ValidationMessage For="@(() => _formModel.Description)" />
+                </div>
+                <div class="col-12">
+                    <label class="form-label">Trạng thái</label>
+                    <InputSelect @bind-Value="_status" class="form-select">
+                        <option value="active">Hoạt động</option>
+                        <option value="inactive">Tạm dừng</option>
+                    </InputSelect>
+                </div>
+            </div>
+
+            <div class="mt-3 d-flex justify-content-end gap-2">
+                <button type="button" class="btn btn-secondary" @onclick="CloseModal">Hủy</button>
+                <button type="submit" class="btn btn-success" disabled="@_isSubmitting">
+                    @(_isSubmitting ? "Đang xử lý..." : (_isEditMode ? "Cập nhật" : "Tạo mới"))
+                </button>
+            </div>
+        </EditForm>
+    </ChildContent>
+</Modal>
+
+<ConfirmDialog IsVisible="_showDeleteConfirm"
+               Title="Xác nhận xóa"
+               Message="@($"Bạn có chắc chắn muốn xóa quy định '{_deleteTarget?.Title}'?")"
+               Type="ConfirmDialogType.Danger"
+               ConfirmText="Xóa"
+               OnConfirm="HandleDeleteAsync"
+               OnCancel="CloseDeleteConfirm" />
 
 @code {
-    private readonly List<Regulation> _regulations =
-    [
-        new("Quy trình vệ sinh sân", "Áp dụng cho toàn bộ cơ sở", RegulationStatus.Active, DateOnly.FromDateTime(DateTime.Today.AddDays(-5)), "Vệ sinh sân trước và sau mỗi khung giờ, kiểm tra đèn chiếu sáng và hệ thống thoát nước."),
-        new("Chính sách hoàn tiền", "Khách hàng đặt sân", RegulationStatus.Draft, DateOnly.FromDateTime(DateTime.Today.AddDays(-1)), "Hoàn tiền 100% nếu huỷ trước 24h, 50% nếu huỷ trong vòng 12h. Không hoàn tiền khi huỷ dưới 6h."),
-        new("Quy định an toàn", "Nhân viên vận hành", RegulationStatus.Active, DateOnly.FromDateTime(DateTime.Today.AddDays(-20)), "Kiểm tra thiết bị phòng cháy, bố trí lối thoát hiểm và chuẩn bị bộ sơ cứu tại mỗi cơ sở."),
-        new("Mức phạt trễ giờ", "Khách hàng & nhân viên", RegulationStatus.Archived, DateOnly.FromDateTime(DateTime.Today.AddMonths(-3)), "Phạt 10% giá trị đơn nếu khách đến trễ quá 15 phút. Nhân viên phải báo cáo ngay khi khách không đến." )
-    ];
+    private IReadOnlyList<RegulationSystemModel> _allRegulations = Array.Empty<RegulationSystemModel>();
+    private IReadOnlyList<RegulationSystemModel> _displayedRegulations = Array.Empty<RegulationSystemModel>();
+    private bool _isLoading = true;
+    private string? _error;
+    private string _searchTerm = "";
+    private string _filterStatus = "";
+    private int _currentPage = 1;
+    private int _itemsPerPage = 5;
+    private int _totalPages = 1;
 
-    private string _searchTerm = string.Empty;
-    private string _statusFilter = "all";
+    private bool _showModal;
+    private string _modalTitle = "";
+    private RegulationSystemDto _formModel = new();
+    private bool _isEditMode;
+    private int _editId;
+    private bool _isSubmitting;
+    private string _status = "active";
 
-    private IEnumerable<Regulation> FilteredRegulations => _regulations
-        .Where(MatchesStatus)
-        .Where(MatchesSearch);
+    private bool _showDeleteConfirm;
+    private RegulationSystemModel? _deleteTarget;
 
-    private void ClearSearch()
+    protected override async Task OnInitializedAsync()
     {
-        _searchTerm = string.Empty;
-    }
-
-    private bool MatchesStatus(Regulation regulation) => _statusFilter switch
-    {
-        "active" => regulation.Status == RegulationStatus.Active,
-        "draft" => regulation.Status == RegulationStatus.Draft,
-        "archived" => regulation.Status == RegulationStatus.Archived,
-        _ => true
-    };
-
-    private bool MatchesSearch(Regulation regulation)
-    {
-        if (string.IsNullOrWhiteSpace(_searchTerm))
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        var roleClaim = authState.User.FindFirst(System.Security.Claims.ClaimTypes.Role);
+        
+        // Only Admin (RoleId "3") can access
+        if (roleClaim?.Value != "3")
         {
-            return true;
+            Navigation.NavigateTo("/", forceLoad: true);
+            return;
         }
 
-        var term = _searchTerm.Trim();
-        return regulation.Title.Contains(term, StringComparison.OrdinalIgnoreCase)
-            || regulation.Scope.Contains(term, StringComparison.OrdinalIgnoreCase)
-            || regulation.Description.Contains(term, StringComparison.OrdinalIgnoreCase);
+        await LoadRegulationsAsync();
     }
 
-    private string GetStatusClass(RegulationStatus status) => status switch
+    private async Task LoadRegulationsAsync()
     {
-        RegulationStatus.Active => "status-badge--success",
-        RegulationStatus.Draft => "status-badge--warning",
-        RegulationStatus.Archived => "status-badge--muted",
-        _ => ""
-    };
+        _isLoading = true;
+        _error = null;
 
-    private static string GetStatusLabel(RegulationStatus status) => status switch
+        try
+        {
+            _allRegulations = await RegulationManagement.GetAllAsync();
+            FilterRegulations();
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+            Toast.ShowError($"Lỗi khi tải danh sách quy định: {ex.Message}");
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private void FilterRegulations()
     {
-        RegulationStatus.Active => "Đang hiệu lực",
-        RegulationStatus.Draft => "Bản nháp",
-        RegulationStatus.Archived => "Ngừng áp dụng",
-        _ => status.ToString()
-    };
+        var filtered = _allRegulations.AsEnumerable();
 
-    private sealed record Regulation(string Title, string Scope, RegulationStatus Status, DateOnly UpdatedAt, string Description);
+        if (!string.IsNullOrWhiteSpace(_searchTerm))
+        {
+            var searchLower = _searchTerm.ToLower();
+            filtered = filtered.Where(r =>
+                (r.Title?.ToLower().Contains(searchLower) ?? false) ||
+                (r.Description?.ToLower().Contains(searchLower) ?? false)
+            );
+        }
 
-    private enum RegulationStatus
+        if (!string.IsNullOrWhiteSpace(_filterStatus))
+        {
+            filtered = filtered.Where(r => 
+                (r.Status?.ToLower() == _filterStatus.ToLower())
+            );
+        }
+
+        _currentPage = 1;
+        UpdateDisplayedRegulations(filtered.ToList());
+    }
+
+    private void UpdateDisplayedRegulations(List<RegulationSystemModel> filtered)
     {
-        Active,
-        Draft,
-        Archived
+        _totalPages = (int)Math.Ceiling(filtered.Count / (double)_itemsPerPage);
+        var startIndex = (_currentPage - 1) * _itemsPerPage;
+        _displayedRegulations = filtered.Skip(startIndex).Take(_itemsPerPage).ToList();
+    }
+
+    private void ChangePage(int page)
+    {
+        if (page < 1 || page > _totalPages) return;
+        _currentPage = page;
+        
+        var filtered = ApplyFilters();
+        UpdateDisplayedRegulations(filtered.ToList());
+    }
+
+    private IEnumerable<RegulationSystemModel> ApplyFilters()
+    {
+        var filtered = _allRegulations.AsEnumerable();
+
+        if (!string.IsNullOrWhiteSpace(_searchTerm))
+        {
+            var searchLower = _searchTerm.ToLower();
+            filtered = filtered.Where(r =>
+                (r.Title?.ToLower().Contains(searchLower) ?? false) ||
+                (r.Description?.ToLower().Contains(searchLower) ?? false)
+            );
+        }
+
+        if (!string.IsNullOrWhiteSpace(_filterStatus))
+        {
+            filtered = filtered.Where(r => 
+                (r.Status?.ToLower() == _filterStatus.ToLower())
+            );
+        }
+
+        return filtered;
+    }
+
+    private void OnItemsPerPageChanged()
+    {
+        _currentPage = 1;
+        var filtered = ApplyFilters();
+        UpdateDisplayedRegulations(filtered.ToList());
+    }
+
+    private void ClearFilter()
+    {
+        _searchTerm = "";
+        _filterStatus = "";
+        _currentPage = 1;
+        FilterRegulations();
+    }
+
+    private void ShowCreateModal()
+    {
+        _isEditMode = false;
+        _modalTitle = "Thêm quy định mới";
+        _formModel = new RegulationSystemDto { Status = "active" };
+        _status = "active";
+        _showModal = true;
+    }
+
+    private void ShowEditModal(RegulationSystemModel regulation)
+    {
+        _isEditMode = true;
+        _editId = regulation.RegulationSystemId;
+        _modalTitle = "Chỉnh sửa quy định";
+        _formModel = new RegulationSystemDto
+        {
+            Title = regulation.Title,
+            Description = regulation.Description,
+            Status = regulation.Status
+        };
+        _status = regulation.Status ?? "active";
+        _showModal = true;
+    }
+
+    private void CloseModal()
+    {
+        _showModal = false;
+        _formModel = new RegulationSystemDto();
+        _status = "active";
+    }
+
+    private async Task HandleSubmitAsync()
+    {
+        _isSubmitting = true;
+
+        try
+        {
+            _formModel.Status = _status;
+
+            CrudServiceResponse<RegulationSystemModel> result;
+            if (_isEditMode)
+            {
+                result = await RegulationManagement.UpdateAsync(_editId, _formModel);
+            }
+            else
+            {
+                result = await RegulationManagement.CreateAsync(_formModel);
+            }
+
+            if (result.Success)
+            {
+                Toast.ShowSuccess(result.Message ?? (_isEditMode ? "Cập nhật quy định thành công" : "Tạo quy định thành công"));
+                CloseModal();
+                await LoadRegulationsAsync();
+            }
+            else
+            {
+                Toast.ShowError(result.Message ?? "Thao tác thất bại");
+            }
+        }
+        catch (Exception ex)
+        {
+            Toast.ShowError($"Lỗi: {ex.Message}");
+        }
+        finally
+        {
+            _isSubmitting = false;
+        }
+    }
+
+    private void ShowDeleteConfirm(RegulationSystemModel regulation)
+    {
+        _deleteTarget = regulation;
+        _showDeleteConfirm = true;
+    }
+
+    private void CloseDeleteConfirm()
+    {
+        _showDeleteConfirm = false;
+        _deleteTarget = null;
+    }
+
+    private async Task HandleDeleteAsync()
+    {
+        if (_deleteTarget is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var result = await RegulationManagement.DeleteAsync(_deleteTarget.RegulationSystemId);
+            
+            if (result.Success)
+            {
+                Toast.ShowSuccess(result.Message ?? "Xóa quy định thành công");
+                CloseDeleteConfirm();
+                await LoadRegulationsAsync();
+            }
+            else
+            {
+                Toast.ShowError(result.Message ?? "Không thể xóa quy định");
+            }
+        }
+        catch (Exception ex)
+        {
+            Toast.ShowError($"Lỗi: {ex.Message}");
+        }
     }
 }
+

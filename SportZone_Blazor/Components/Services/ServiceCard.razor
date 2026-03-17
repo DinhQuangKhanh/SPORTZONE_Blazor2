@@ -1,0 +1,27 @@
+@using SportZone_Blazor.Components.Common
+@namespace SportZone_Blazor.Components.Services
+
+<div class="service-card shadow-sm">
+    <div class="service-card__body">
+        <div class="service-card__title">
+            <h6>@Service.ServiceName</h6>
+            <StatusBadge Status="@Service.Status" />
+        </div>
+        <p>@Service.Description</p>
+        <div class="service-card__footer">
+            <span class="price">@FormatPrice(Service.Price)</span>
+            @if (!string.IsNullOrWhiteSpace(Service.FacilityAddress))
+            {
+                <span class="text-muted">@Service.FacilityAddress</span>
+            }
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter] public ServiceModel Service { get; set; } = default!;
+
+    private string FormatPrice(decimal? price) =>
+        price.HasValue ? $"{price:0,0} đ" : "Liên hệ";
+}
+

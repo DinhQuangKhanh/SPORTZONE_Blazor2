@@ -1,0 +1,226 @@
+﻿@inject AuthenticationStateProvider AuthStateProvider
+
+<div class="nav-menu">
+    <!-- Mobile Toggle -->
+    <button class="nav-menu__toggle d-lg-none" @onclick="ToggleNavMenu">
+        <span class="bi @(collapseNavMenu ? "bi-list" : "bi-x-lg")"></span>
+        <span>@(collapseNavMenu ? "Menu" : "Đóng")</span>
+    </button>
+
+    <nav class="@NavMenuCssClass">
+
+        <!-- ===== General Section ===== -->
+        <div class="nav-section">
+            <p class="nav-section__label">Tổng quan</p>
+
+            <NavLink class="nav-menu__item" href="" Match="NavLinkMatch.All">
+                <span class="nav-menu__icon" style="background:rgba(0,230,118,0.15);color:#00e676">
+                    <span class="bi bi-house-door-fill"></span>
+                </span>
+                Trang chủ
+            </NavLink>
+
+            <NavLink class="nav-menu__item" href="facilities">
+                <span class="nav-menu__icon" style="background:rgba(59,130,246,0.15);color:#3b82f6">
+                    <span class="bi bi-building-fill"></span>
+                </span>
+                Danh sách cơ sở
+            </NavLink>
+
+            <NavLink class="nav-menu__item" href="field-list">
+                <span class="nav-menu__icon" style="background:rgba(139,92,246,0.15);color:#8b5cf6">
+                    <span class="bi bi-search-heart-fill"></span>
+                </span>
+                Tìm sân thể thao
+            </NavLink>
+
+            <NavLink class="nav-menu__item" href="services">
+                <span class="nav-menu__icon" style="background:rgba(6,182,212,0.15);color:#06b6d4">
+                    <span class="bi bi-briefcase-fill"></span>
+                </span>
+                Dịch vụ
+            </NavLink>
+
+            <NavLink class="nav-menu__item" href="bookings">
+                <span class="nav-menu__icon" style="background:rgba(0,230,118,0.15);color:#00e676">
+                    <span class="bi bi-calendar-check-fill"></span>
+                </span>
+                Đặt sân
+            </NavLink>
+
+            <NavLink class="nav-menu__item" href="booking-history">
+                <span class="nav-menu__icon" style="background:rgba(249,115,22,0.15);color:#f97316">
+                    <span class="bi bi-clock-history"></span>
+                </span>
+                Lịch sử đặt sân
+            </NavLink>
+
+            <AuthorizeView>
+                <Authorized>
+                    <NavLink class="nav-menu__item" href="payments">
+                        <span class="nav-menu__icon" style="background:rgba(234,179,8,0.15);color:#eab308">
+                            <span class="bi bi-credit-card-2-front-fill"></span>
+                        </span>
+                        Thanh toán
+                    </NavLink>
+                </Authorized>
+            </AuthorizeView>
+        </div>
+
+        <!-- ===== Admin Section ===== -->
+        @if (!_isCustomer)
+        {
+            <div class="nav-section">
+                <p class="nav-section__label">Quản trị</p>
+
+                <NavLink class="nav-menu__item" href="management">
+                    <span class="nav-menu__icon" style="background:rgba(0,230,118,0.15);color:#00e676">
+                        <span class="bi bi-grid-3x3-gap-fill"></span>
+                    </span>
+                    Không gian quản trị
+                </NavLink>
+
+                <NavLink class="nav-menu__item" href="facility-manager">
+                    <span class="nav-menu__icon" style="background:rgba(59,130,246,0.15);color:#3b82f6">
+                        <span class="bi bi-building-gear"></span>
+                    </span>
+                    Quản lý cơ sở
+                </NavLink>
+
+                @if (_isFieldOwner || _isAdmin)
+                {
+                    <NavLink class="nav-menu__item" href="field-manager">
+                        <span class="nav-menu__icon" style="background:rgba(139,92,246,0.15);color:#8b5cf6">
+                            <span class="bi bi-diagram-3-fill"></span>
+                        </span>
+                        Quản lý sân
+                    </NavLink>
+                }
+
+                @if (_isAdmin)
+                {
+                    <NavLink class="nav-menu__item" href="users-manager">
+                        <span class="nav-menu__icon" style="background:rgba(6,182,212,0.15);color:#06b6d4">
+                            <span class="bi bi-people-fill"></span>
+                        </span>
+                        Quản lý tài khoản
+                    </NavLink>
+
+                    <NavLink class="nav-menu__item" href="regulation-manager">
+                        <span class="nav-menu__icon" style="background:rgba(249,115,22,0.15);color:#f97316">
+                            <span class="bi bi-file-earmark-text-fill"></span>
+                        </span>
+                        Quản lý quy định
+                    </NavLink>
+                }
+
+                <NavLink class="nav-menu__item" href="service-manager">
+                    <span class="nav-menu__icon" style="background:rgba(234,179,8,0.15);color:#eab308">
+                        <span class="bi bi-briefcase-fill"></span>
+                    </span>
+                    Quản lý dịch vụ
+                </NavLink>
+
+                <NavLink class="nav-menu__item" href="staff-manager">
+                    <span class="nav-menu__icon" style="background:rgba(239,68,68,0.15);color:#ef4444">
+                        <span class="bi bi-person-badge-fill"></span>
+                    </span>
+                    Quản lý nhân viên
+                </NavLink>
+
+                @if (_isFieldOwner)
+                {
+                    <NavLink class="nav-menu__item" href="field-pricing-manager">
+                        <span class="nav-menu__icon" style="background:rgba(0,230,118,0.15);color:#00e676">
+                            <span class="bi bi-cash-coin"></span>
+                        </span>
+                        Bảng giá
+                    </NavLink>
+
+                    <NavLink class="nav-menu__item" href="discount-manager">
+                        <span class="nav-menu__icon" style="background:rgba(255,107,53,0.15);color:#ff6b35">
+                            <span class="bi bi-percent"></span>
+                        </span>
+                        Khuyến mãi
+                    </NavLink>
+
+                    <NavLink class="nav-menu__item" href="regulation-facility-manager">
+                        <span class="nav-menu__icon" style="background:rgba(249,115,22,0.15);color:#f97316">
+                            <span class="bi bi-file-earmark-lock2-fill"></span>
+                        </span>
+                        Quy định cơ sở
+                    </NavLink>
+
+                    <NavLink class="nav-menu__item" href="weekly-schedule">
+                        <span class="nav-menu__icon" style="background:rgba(59,130,246,0.15);color:#3b82f6">
+                            <span class="bi bi-calendar-week-fill"></span>
+                        </span>
+                        Lịch đặt sân
+                    </NavLink>
+                }
+
+                @if (_isFieldOwner || _isStaff)
+                {
+                    <NavLink class="nav-menu__item" href="order-manager">
+                        <span class="nav-menu__icon" style="background:rgba(0,230,118,0.15);color:#00e676">
+                            <span class="bi bi-clipboard2-check-fill"></span>
+                        </span>
+                        Quản lý đơn đặt
+                    </NavLink>
+
+                    <NavLink class="nav-menu__item" href="revenue-manager">
+                        <span class="nav-menu__icon" style="background:rgba(234,179,8,0.15);color:#eab308">
+                            <span class="bi bi-graph-up-arrow"></span>
+                        </span>
+                        Báo cáo tài chính
+                    </NavLink>
+                }
+            </div>
+        }
+
+        <!-- Bottom spacer -->
+        <div style="height: 2rem;"></div>
+    </nav>
+</div>
+
+@code {
+    private bool collapseNavMenu = true;
+    private bool _isCustomer = true;
+    private bool _isFieldOwner = false;
+    private bool _isStaff = false;
+    private bool _isAdmin = false;
+
+    private string NavMenuCssClass => collapseNavMenu ? "nav-menu__list collapsed" : "nav-menu__list";
+
+    protected override async Task OnInitializedAsync()
+    {
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        var roleClaim = authState.User.FindFirst(System.Security.Claims.ClaimTypes.Role);
+        var roleValue = roleClaim?.Value;
+        _isCustomer = roleValue == "1";
+        _isFieldOwner = roleValue == "2";
+        _isAdmin = roleValue == "3";
+        _isStaff = roleValue == "4";
+
+        AuthStateProvider.AuthenticationStateChanged += OnAuthenticationStateChanged;
+    }
+
+    private void OnAuthenticationStateChanged(Task<AuthenticationState> authStateTask)
+    {
+        _ = Task.Run(async () =>
+        {
+            var authState = await authStateTask;
+            var roleClaim = authState.User.FindFirst(System.Security.Claims.ClaimTypes.Role);
+            var roleValue = roleClaim?.Value;
+            _isCustomer = roleValue == "1";
+            _isFieldOwner = roleValue == "2";
+            _isStaff = roleValue == "4";
+            await InvokeAsync(StateHasChanged);
+        });
+    }
+
+    private void ToggleNavMenu()
+    {
+        collapseNavMenu = !collapseNavMenu;
+    }
+}

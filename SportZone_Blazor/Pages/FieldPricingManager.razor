@@ -1,0 +1,380 @@
+@page "/field-pricing-manager"
+@attribute [Authorize]
+@inject IFieldPricingManagementService PricingManagement
+@inject SportZone_Blazor.Services.IFieldService FieldService
+@inject IToastService Toast
+@inject AuthenticationStateProvider AuthStateProvider
+@inject NavigationManager Navigation
+@using SportZone.Shared.DTOs
+
+<PageTitle>Quản lý bảng giá</PageTitle>
+
+<section class="mb-4">
+    <div class="d-flex justify-content-between align-items-center">
+        <div>
+            <h1 class="mb-1">Quản lý bảng giá</h1>
+            <p class="text-secondary">Quản lý giá theo khung giờ cho các sân</p>
+        </div>
+        <button class="btn btn-success" @onclick="ShowCreateModal">
+            <span class="bi bi-plus-circle me-2"></span>Thêm bảng giá mới
+        </button>
+    </div>
+</section>
+
+@if (_isLoading)
+{
+    <LoadingIndicator Message="Đang tải bảng giá..." />
+}
+else if (!string.IsNullOrWhiteSpace(_error))
+{
+    <div class="alert alert-danger">@_error</div>
+}
+else
+{
+    <div class="row g-3 mb-3">
+        <div class="col-md-4">
+            <label class="form-label">Lọc theo sân</label>
+            <InputSelect @bind-Value="_selectedFieldId" class="form-select" TValue="int?" @onchange="LoadPricingsAsync">
+                <option value="">-- Tất cả sân --</option>
+                @foreach (var field in _fields)
+                {
+                    <option value="@field.FieldId">@field.FieldName</option>
+                }
+            </InputSelect>
+        </div>
+    </div>
+
+    <DataTable TItem="FieldPricingDto" Items="_pricings" EmptyMessage="Chưa có bảng giá nào">
+        <HeaderTemplate>
+            <th>Sân</th>
+            <th>Khung giờ</th>
+            <th>Giá (VND)</th>
+        </HeaderTemplate>
+        <RowTemplate Context="pricing">
+            <td>
+                @{
+                    var field = _fields.FirstOrDefault(f => f.FieldId == pricing.FieldId);
+                }
+                <strong>@(field?.FieldName ?? $"Sân #{pricing.FieldId}")</strong>
+            </td>
+            <td>
+                @pricing.StartTime.ToString("HH:mm") - @pricing.EndTime.ToString("HH:mm")
+            </td>
+            <td>
+                <strong>@pricing.Price.ToString("N0")</strong>
+            </td>
+        </RowTemplate>
+        <Actions Context="pricing">
+            <button class="btn btn-sm btn-outline-primary me-1" @onclick="() => ShowEditModal(pricing)">
+                <span class="bi bi-pencil"></span>
+            </button>
+            <button class="btn btn-sm btn-outline-danger" @onclick="() => ShowDeleteConfirm(pricing)">
+                <span class="bi bi-trash"></span>
+            </button>
+        </Actions>
+    </DataTable>
+}
+
+<Modal IsVisible="_showModal" Title="@_modalTitle" Size="ModalSize.Large" OnClose="CloseModal">
+    <ChildContent>
+        @if (_isEditMode)
+        {
+            <EditForm Model="_editFormModel" OnValidSubmit="HandleSubmitAsync">
+                <DataAnnotationsValidator />
+                
+                <div class="row g-3">
+                    <div class="col-md-3">
+                        <label class="form-label">Giờ bắt đầu <span class="text-danger">*</span></label>
+                        <InputText @bind-Value="_startTimeString" class="form-control" type="time" />
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label">Giờ kết thúc <span class="text-danger">*</span></label>
+                        <InputText @bind-Value="_endTimeString" class="form-control" type="time" />
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">Giá (VND) <span class="text-danger">*</span></label>
+                        <InputNumber @bind-Value="_editFormModel.Price" class="form-control" Min="0.01" Step="1000" />
+                        <ValidationMessage For="@(() => _editFormModel.Price)" />
+                    </div>
+                </div>
+
+                <div class="mt-3 d-flex justify-content-end gap-2">
+                    <button type="button" class="btn btn-secondary" @onclick="CloseModal">Hủy</button>
+                    <button type="submit" class="btn btn-success" disabled="@_isSubmitting">
+                        @(_isSubmitting ? "Đang xử lý..." : "Cập nhật")
+                    </button>
+                </div>
+            </EditForm>
+        }
+        else
+        {
+            <EditForm Model="_createFormModel" OnValidSubmit="HandleSubmitAsync">
+                <DataAnnotationsValidator />
+                
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <label class="form-label">Sân <span class="text-danger">*</span></label>
+                        <InputSelect @bind-Value="_createFormModel.FieldId" class="form-select" TValue="int">
+                            <option value="0">-- Chọn sân --</option>
+                            @foreach (var field in _fields)
+                            {
+                                <option value="@field.FieldId">@field.FieldName</option>
+                            }
+                        </InputSelect>
+                        <ValidationMessage For="@(() => _createFormModel.FieldId)" />
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label">Giờ bắt đầu <span class="text-danger">*</span></label>
+                        <InputText @bind-Value="_startTimeString" class="form-control" type="time" />
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label">Giờ kết thúc <span class="text-danger">*</span></label>
+                        <InputText @bind-Value="_endTimeString" class="form-control" type="time" />
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">Giá (VND) <span class="text-danger">*</span></label>
+                        <InputNumber @bind-Value="_createFormModel.Price" class="form-control" Min="0.01" Step="1000" />
+                        <ValidationMessage For="@(() => _createFormModel.Price)" />
+                    </div>
+                </div>
+
+                <div class="mt-3 d-flex justify-content-end gap-2">
+                    <button type="button" class="btn btn-secondary" @onclick="CloseModal">Hủy</button>
+                    <button type="submit" class="btn btn-success" disabled="@_isSubmitting">
+                        @(_isSubmitting ? "Đang xử lý..." : "Tạo mới")
+                    </button>
+                </div>
+            </EditForm>
+        }
+
+    </ChildContent>
+</Modal>
+
+<ConfirmDialog IsVisible="_showDeleteConfirm"
+               Title="Xác nhận xóa"
+               Message="@($"Bạn có chắc chắn muốn xóa bảng giá cho khung giờ '{_deleteTarget?.StartTime:HH:mm} - {_deleteTarget?.EndTime:HH:mm}'?")"
+               Type="ConfirmDialogType.Danger"
+               ConfirmText="Xóa"
+               OnConfirm="HandleDeleteAsync"
+               OnCancel="CloseDeleteConfirm" />
+
+@code {
+    private IReadOnlyList<FieldPricingDto> _pricings = Array.Empty<FieldPricingDto>();
+    private IReadOnlyList<FieldResponseDTO> _fields = Array.Empty<FieldResponseDTO>();
+    private bool _isLoading = true;
+    private string? _error;
+    private int? _selectedFieldId;
+
+    private bool _showModal;
+    private string _modalTitle = "";
+    private FieldPricingCreateDto _createFormModel = new();
+    private FieldPricingUpdateDto _editFormModel = new();
+    private bool _isEditMode;
+    private int _editId;
+    private bool _isSubmitting;
+    private string _startTimeString = "";
+    private string _endTimeString = "";
+
+    private bool _showDeleteConfirm;
+    private FieldPricingDto? _deleteTarget;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        var roleClaim = authState.User.FindFirst(System.Security.Claims.ClaimTypes.Role);
+        
+        // Only Field Owner (RoleId "2") can access
+        if (roleClaim?.Value != "2")
+        {
+            Navigation.NavigateTo("/", forceLoad: true);
+            return;
+        }
+
+        await LoadFieldsAsync();
+        await LoadPricingsAsync();
+    }
+
+    private async Task LoadFieldsAsync()
+    {
+        try
+        {
+            _fields = (await FieldService.GetFieldsAsync()).ToList();
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+    }
+
+    private async Task LoadPricingsAsync()
+    {
+        _isLoading = true;
+        _error = null;
+
+        try
+        {
+            if (_selectedFieldId.HasValue)
+            {
+                _pricings = await PricingManagement.GetByFieldIdAsync(_selectedFieldId.Value);
+            }
+            else
+            {
+                _pricings = await PricingManagement.GetAllAsync();
+            }
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private void ShowCreateModal()
+    {
+        _isEditMode = false;
+        _modalTitle = "Thêm bảng giá mới";
+        _createFormModel = new FieldPricingCreateDto();
+        _startTimeString = "";
+        _endTimeString = "";
+        _showModal = true;
+    }
+
+    private void ShowEditModal(FieldPricingDto pricing)
+    {
+        _isEditMode = true;
+        _editId = pricing.PricingId;
+        _modalTitle = $"Chỉnh sửa bảng giá";
+        _editFormModel = new FieldPricingUpdateDto
+        {
+            StartTime = pricing.StartTime,
+            EndTime = pricing.EndTime,
+            Price = pricing.Price
+        };
+        _startTimeString = pricing.StartTime.ToString("HH:mm");
+        _endTimeString = pricing.EndTime.ToString("HH:mm");
+        _showModal = true;
+    }
+
+    private void CloseModal()
+    {
+        _showModal = false;
+        _createFormModel = new FieldPricingCreateDto();
+        _editFormModel = new FieldPricingUpdateDto();
+        _startTimeString = "";
+        _endTimeString = "";
+    }
+
+    private async Task HandleSubmitAsync()
+    {
+        _isSubmitting = true;
+
+        try
+        {
+            if (_isEditMode)
+            {
+                // Parse time strings for update
+                if (!string.IsNullOrWhiteSpace(_startTimeString) && TimeOnly.TryParse(_startTimeString, out var startTime))
+                    _editFormModel.StartTime = startTime;
+                if (!string.IsNullOrWhiteSpace(_endTimeString) && TimeOnly.TryParse(_endTimeString, out var endTime))
+                    _editFormModel.EndTime = endTime;
+
+                var result = await PricingManagement.UpdateAsync(_editId, _editFormModel);
+                
+                if (result.Success)
+                {
+                    Toast.ShowSuccess(result.Message ?? "Cập nhật bảng giá thành công");
+                    CloseModal();
+                    await LoadPricingsAsync();
+                }
+                else
+                {
+                    Toast.ShowError(result.Message ?? "Cập nhật thất bại");
+                }
+            }
+            else
+            {
+                // Parse time strings for create
+                if (string.IsNullOrWhiteSpace(_startTimeString) || !TimeOnly.TryParse(_startTimeString, out var startTime))
+                {
+                    Toast.ShowError("Giờ bắt đầu không hợp lệ");
+                    _isSubmitting = false;
+                    return;
+                }
+                if (string.IsNullOrWhiteSpace(_endTimeString) || !TimeOnly.TryParse(_endTimeString, out var endTime))
+                {
+                    Toast.ShowError("Giờ kết thúc không hợp lệ");
+                    _isSubmitting = false;
+                    return;
+                }
+
+                _createFormModel.StartTime = startTime;
+                _createFormModel.EndTime = endTime;
+
+                var result = await PricingManagement.CreateAsync(_createFormModel);
+                
+                if (result.Success)
+                {
+                    Toast.ShowSuccess(result.Message ?? "Tạo bảng giá thành công");
+                    CloseModal();
+                    await LoadPricingsAsync();
+                }
+                else
+                {
+                    Toast.ShowError(result.Message ?? "Tạo thất bại");
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Toast.ShowError($"Lỗi: {ex.Message}");
+        }
+        finally
+        {
+            _isSubmitting = false;
+        }
+    }
+
+    private void ShowDeleteConfirm(FieldPricingDto pricing)
+    {
+        _deleteTarget = pricing;
+        _showDeleteConfirm = true;
+    }
+
+    private void CloseDeleteConfirm()
+    {
+        _showDeleteConfirm = false;
+        _deleteTarget = null;
+    }
+
+    private async Task HandleDeleteAsync()
+    {
+        if (_deleteTarget is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var result = await PricingManagement.DeleteAsync(_deleteTarget.PricingId);
+            
+            if (result.Success)
+            {
+                Toast.ShowSuccess(result.Message ?? "Xóa bảng giá thành công");
+                CloseDeleteConfirm();
+                await LoadPricingsAsync();
+            }
+            else
+            {
+                Toast.ShowError(result.Message ?? "Không thể xóa bảng giá");
+            }
+        }
+        catch (Exception ex)
+        {
+            Toast.ShowError($"Lỗi: {ex.Message}");
+        }
+    }
+}
+

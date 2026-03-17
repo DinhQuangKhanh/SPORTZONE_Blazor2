@@ -1,15 +1,65 @@
 @page "/payment-failed"
+@inject NavigationManager Navigation
+@inject IToastService Toast
+@attribute [AllowAnonymous]
 
 <PageTitle>Thanh toán thất bại</PageTitle>
 
-<div class="status-page">
-    <div class="status-card status-card--error">
-        <div class="status-icon">⚠️</div>
-        <h1>Thanh toán chưa hoàn tất</h1>
-        <p>Rất tiếc, giao dịch của bạn chưa thành công. Vui lòng kiểm tra lại thông tin hoặc thử lại sau ít phút.</p>
-        <div class="status-actions">
-            <a class="btn btn-primary" href="/payment">Thử lại thanh toán</a>
-            <a class="btn btn-secondary" href="/support">Liên hệ hỗ trợ</a>
+<section class="container py-5" style="max-width:600px;">
+    <div class="text-center mb-4">
+        <div class="mb-3">
+            <span class="bi bi-x-circle-fill text-danger" style="font-size: 4rem;"></span>
+        </div>
+        <h1 class="text-danger">Thanh toán thất bại</h1>
+        <p class="text-secondary">Đã xảy ra lỗi trong quá trình thanh toán</p>
+    </div>
+
+    <div class="card">
+        <div class="card-body">
+            @if (!string.IsNullOrWhiteSpace(_error))
+            {
+                <div class="alert alert-danger">
+                    <strong>Lỗi:</strong> @_error
+                </div>
+            }
+            else
+            {
+                <div class="alert alert-warning">
+                    <strong>Thông báo:</strong> Giao dịch thanh toán không thành công. 
+                    Vui lòng kiểm tra lại thông tin thẻ hoặc tài khoản của bạn.
+                </div>
+            }
+
+            <div class="alert alert-info mt-3 mb-0">
+                <small>
+                    <strong>Lưu ý:</strong> Nếu bạn đã thanh toán nhưng nhận được thông báo này, 
+                    vui lòng liên hệ bộ phận hỗ trợ với mã đơn hàng (nếu có) để được hỗ trợ.
+                </small>
+            </div>
         </div>
     </div>
-</div>
+
+    <div class="mt-4 d-flex gap-2 justify-content-center">
+        <a href="/bookings" class="btn btn-primary">
+            <span class="bi bi-arrow-left me-2"></span>Thử lại
+        </a>
+        <a href="/" class="btn btn-outline-secondary">
+            <span class="bi bi-house-door me-2"></span>Về trang chủ
+        </a>
+    </div>
+</section>
+
+@code {
+    private string? _error;
+
+    [SupplyParameterFromQuery(Name = "error")]
+    public string? Error { get; set; }
+
+    protected override void OnInitialized()
+    {
+        _error = Error;
+        
+        Toast.ShowError("Thanh toán thất bại. Vui lòng thử lại.");
+    }
+}
+

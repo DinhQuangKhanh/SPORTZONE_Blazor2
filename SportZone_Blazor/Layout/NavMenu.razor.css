@@ -1,0 +1,123 @@
+/* ============================================================
+   NavMenu Scoped Styles – Dark Sport Premium
+   ============================================================ */
+
+.nav-menu {
+    padding: 1rem 0.75rem;
+}
+
+/* ---------- Mobile Toggle ---------- */
+.nav-menu__toggle {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    width: 100%;
+    padding: 0.6rem 0.75rem;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 0.65rem;
+    color: #e2e8f0;
+    font-size: 0.9rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.2s ease;
+}
+
+.nav-menu__toggle:hover {
+    background: rgba(255, 255, 255, 0.09);
+}
+
+.nav-menu__toggle .bi {
+    font-size: 1.15rem;
+}
+
+/* ---------- List ---------- */
+.nav-menu__list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.125rem;
+}
+
+.nav-menu__list.collapsed {
+    display: none;
+}
+
+/* ---------- Section ---------- */
+.nav-section {
+    padding: 0.25rem 0;
+    margin-bottom: 0.25rem;
+}
+
+.nav-section+.nav-section {
+    margin-top: 0.5rem;
+}
+
+.nav-section__label {
+    font-size: 0.68rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: #334155;
+    padding: 0.5rem 0.75rem 0.35rem;
+    margin: 0;
+}
+
+/* ---------- Nav Item ---------- */
+.nav-menu__item {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    padding: 0.55rem 0.75rem;
+    border-radius: 0.65rem;
+    color: #64748b;
+    text-decoration: none !important;
+    font-size: 0.875rem;
+    font-weight: 500;
+    transition: background 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
+    cursor: pointer;
+}
+
+.nav-menu__item:hover {
+    background: rgba(255, 255, 255, 0.05);
+    color: #e2e8f0;
+}
+
+/* Active state */
+.nav-menu__item.active {
+    background: linear-gradient(135deg, rgba(0, 230, 118, 0.18), rgba(0, 180, 74, 0.1));
+    color: #00e676;
+    font-weight: 600;
+    border: 1px solid rgba(0, 230, 118, 0.2);
+    box-shadow: 0 0 12px rgba(0, 230, 118, 0.1);
+}
+
+/* ---------- Nav Icon ---------- */
+.nav-menu__icon {
+    width: 1.85rem;
+    height: 1.85rem;
+    border-radius: 0.5rem;
+    display: grid;
+    place-items: center;
+    font-size: 0.95rem;
+    flex-shrink: 0;
+    transition: transform 0.2s ease;
+}
+
+.nav-menu__item:hover .nav-menu__icon {
+    transform: scale(1.08);
+}
+
+.nav-menu__icon .bi {
+    font-size: 0.9rem;
+}
+
+/* ---------- Responsive ---------- */
+@media (min-width: 992px) {
+    .nav-menu__list.collapsed {
+        display: flex;
+    }
+
+    .nav-menu__toggle {
+        display: none;
+    }
+}

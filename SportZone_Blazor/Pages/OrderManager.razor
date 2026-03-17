@@ -1,251 +1,577 @@
 @page "/order-manager"
-@using SportZone_Blazor.Models
-@using SportZone_Blazor.Services
+@attribute [Authorize(Roles = "2,4")] // FieldOwner, Staff
+@inject IOrderManagementService OrderManagement
+@inject IServiceManagementService ServiceManagement
+@inject IFacilityManagementService FacilityManagement
+@inject IToastService Toast
+@inject AuthenticationStateProvider AuthStateProvider
+@inject NavigationManager Navigation
+@inject ILogger<OrderManager> Logger
+@using SportZone.Shared.DTOs
+@using Microsoft.Extensions.Logging
 
-@inject IOrderService OrderService
+<PageTitle>Quản lý đơn đặt</PageTitle>
 
-<PageTitle>Quản lý đơn hàng - SportZone</PageTitle>
-
-<div class="admin-page order-manager">
-    <div class="admin-header">
+<section class="mb-4">
+    <div class="d-flex justify-content-between align-items-center">
         <div>
-            <h1>Quản lý đơn hàng</h1>
-            <p class="subtitle">Tìm kiếm và theo dõi trạng thái thanh toán, dịch vụ đính kèm cho từng đơn hàng.</p>
+            <h1 class="mb-1">Quản lý đơn đặt</h1>
+            <p class="text-secondary">Quản lý đơn đặt sân và dịch vụ</p>
         </div>
     </div>
+</section>
 
-    <section class="order-search">
-        <form class="order-search__form" @onsubmit="FetchOrder" @onsubmit:preventDefault>
-            <div class="order-search__field">
-                <label for="order-id">Mã đơn hàng</label>
-                <div class="order-search__input-group">
-                    <input id="order-id"
-                           type="number"
-                           min="1"
-                           placeholder="Nhập mã đơn (ví dụ: 1024)"
-                           @bind="_orderId"
-                           required />
-                    @if (_orderId > 0)
+<div class="card mb-4">
+    <div class="card-body">
+        <div class="row g-3 align-items-end">
+            <div class="col-md-4">
+                <label class="form-label">Tìm kiếm theo Mã đơn hàng</label>
+                <div class="input-group">
+                    <InputNumber @bind-Value="_searchOrderId" class="form-control" placeholder="Nhập mã đơn hàng" />
+                    <button class="btn btn-success" @onclick="SearchOrderAsync" disabled="@(_isSearching || !_searchOrderId.HasValue)">
+                        @(_isSearching ? "Đang tìm..." : "Tìm kiếm")
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@if (_isLoading)
+{
+    <LoadingIndicator Message="Đang tải thông tin đơn hàng..." />
+}
+else if (!string.IsNullOrWhiteSpace(_error))
+{
+    <div class="alert alert-danger">@_error</div>
+}
+else if (_currentOrder != null)
+{
+    <div class="card mb-4">
+        <div class="card-header bg-primary text-white">
+            <div class="d-flex justify-content-between align-items-center">
+                <h5 class="mb-0">Đơn hàng #@_currentOrder.OrderId</h5>
+                <span class="badge @GetStatusBadgeClass(_currentOrder.StatusPayment)">
+                    @GetStatusText(_currentOrder.StatusPayment)
+                </span>
+            </div>
+        </div>
+        <div class="card-body">
+            <div class="row g-4">
+                <div class="col-md-6">
+                    <h6 class="text-muted mb-3">Thông tin khách hàng</h6>
+                    <div class="mb-2">
+                        <strong>Tên:</strong> @(_currentOrder.GuestName ?? _currentOrder.CustomerInfo?.Name ?? "N/A")
+                    </div>
+                    <div class="mb-2">
+                        <strong>Số điện thoại:</strong> @(_currentOrder.GuestPhone ?? _currentOrder.CustomerInfo?.Phone ?? "N/A")
+                    </div>
+                    @if (!string.IsNullOrWhiteSpace(_currentOrder.CustomerInfo?.Email))
                     {
-                        <button type="button" class="order-search__clear" title="Xóa" @onclick="ClearOrderId">✕</button>
+                        <div class="mb-2">
+                            <strong>Email:</strong> @_currentOrder.CustomerInfo.Email
+                        </div>
+                    }
+                    <div class="mb-2">
+                        <strong>Ngày tạo:</strong> @(_currentOrder.CreateAt?.ToString("dd/MM/yyyy HH:mm") ?? "N/A")
+                    </div>
+                    <div class="mb-2">
+                        <strong>Cơ sở:</strong> @(_currentOrder.FacilityName ?? $"Cơ sở #{_currentOrder.FacId}")
+                    </div>
+                </div>
+
+                <div class="col-md-6">
+                    <h6 class="text-muted mb-3">Thông tin đặt sân</h6>
+                    @if (_currentOrder.BookedSlots != null && _currentOrder.BookedSlots.Any())
+                    {
+                        @foreach (var slot in _currentOrder.BookedSlots)
+                        {
+                            <div class="mb-2">
+                                <strong>Sân:</strong> @(slot.FieldName ?? $"Sân #{slot.FieldId}")<br />
+                                <strong>Ngày:</strong> @slot.Date.ToString("dd/MM/yyyy")<br />
+                                <strong>Giờ:</strong> @slot.StartTime.ToString("HH:mm") - @slot.EndTime.ToString("HH:mm")<br />
+                                <strong>Giá:</strong> @(slot.Price?.ToString("N0") ?? "0") VND
+                            </div>
+                            <hr />
+                        }
+                    }
+                    else
+                    {
+                        <p class="text-muted">Chưa có thông tin đặt sân</p>
                     }
                 </div>
             </div>
-            <button type="submit" class="btn btn-primary" disabled="_loading">
-                @_loading ? "Đang tải..." : "Tra cứu"
-            </button>
-        </form>
-        <p class="order-search__hint">Nhập mã đơn hàng để xem chi tiết thanh toán, thông tin khách và dịch vụ đã chọn.</p>
-    </section>
 
-    @if (_error is not null)
-    {
-        <div class="state-card state-card--error">
-            <h2>Không thể tải đơn hàng</h2>
-            <p>@_error</p>
-        </div>
-    }
-
-    @if (_order is not null)
-    {
-        <div class="stats-grid order-manager__stats">
-            <div class="stat-card">
-                <span class="stat-label">Tổng tiền</span>
-                <span class="stat-value">@FormatCurrency(_order.TotalPrice)</span>
-                <span class="stat-change">Đã bao gồm dịch vụ</span>
-            </div>
-            <div class="stat-card">
-                <span class="stat-label">Dịch vụ đính kèm</span>
-                <span class="stat-value">@_order.Services.Count</span>
-                <span class="stat-change">Tổng dịch vụ: @FormatCurrency(_order.TotalServicePrice)</span>
-            </div>
-            <div class="stat-card">
-                <span class="stat-label">Trạng thái</span>
-                <span class="stat-value">@GetStatusLabel(_order.StatusPayment)</span>
-                <span class="stat-change @(GetStatusBadgeClass(_order.StatusPayment).Contains("success") ? "positive" : "")">
-                    Cập nhật: @FormatDate(_order.CreatedAt)
-                </span>
-            </div>
-            <div class="stat-card">
-                <span class="stat-label">Đặt chỗ</span>
-                <span class="stat-value">@(_order.BookingId?.ToString() ?? "N/A")</span>
-                <span class="stat-change">Cơ sở: @_order.FacilityId</span>
-            </div>
-        </div>
-
-        <div class="order-detail-grid">
-            <section class="order-card order-card--summary">
-                <div class="order-card__header">
-                    <h2>Đơn hàng #@_order.OrderId</h2>
-                    <span class="status-badge @GetStatusBadgeClass(_order.StatusPayment)">
-                        @GetStatusLabel(_order.StatusPayment)
-                    </span>
+            <div class="mt-4">
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <h6 class="text-muted mb-0">Dịch vụ đã đặt</h6>
+                    @if (CanModifyOrder())
+                    {
+                        <button class="btn btn-sm btn-success" @onclick="ShowAddServiceModal">
+                            <span class="bi bi-plus-circle me-1"></span>Thêm dịch vụ
+                        </button>
+                    }
                 </div>
 
-                <div class="order-card__body">
-                    <div class="info-line">
-                        <span class="info-label">Khách hàng</span>
-                        <span class="info-value">@(_order.GuestName ?? "Khách vãng lai")</span>
-                    </div>
-                    <div class="info-line">
-                        <span class="info-label">Số điện thoại</span>
-                        <span class="info-value">@(_order.GuestPhone ?? "Không có")</span>
-                    </div>
-                    <div class="info-line">
-                        <span class="info-label">Tổng tiền</span>
-                        <span class="info-value">@FormatCurrency(_order.TotalPrice)</span>
-                    </div>
-                    <div class="info-line">
-                        <span class="info-label">Ghi chú thanh toán</span>
-                        <span class="info-value info-value--wrap">@(_order.ContentPayment ?? "Không có ghi chú")</span>
-                    </div>
-                </div>
-            </section>
-
-            <section class="order-card order-card--meta">
-                <h3>Thông tin đặt sân</h3>
-                <div class="meta-grid">
-                    <div>
-                        <span class="meta-label">Mã đơn</span>
-                        <span class="meta-value">@_order.OrderId</span>
-                    </div>
-                    <div>
-                        <span class="meta-label">Ngày tạo</span>
-                        <span class="meta-value">@FormatDateTime(_order.CreatedAt)</span>
-                    </div>
-                    <div>
-                        <span class="meta-label">Mã booking</span>
-                        <span class="meta-value">@(_order.BookingId?.ToString() ?? "Không có")</span>
-                    </div>
-                    <div>
-                        <span class="meta-label">Cơ sở</span>
-                        <span class="meta-value">@_order.FacilityId</span>
-                    </div>
-                </div>
-            </section>
-        </div>
-
-        <section class="services-card">
-            <div class="services-card__header">
-                <h3>Dịch vụ đi kèm</h3>
-                <span class="services-count">@_order.Services.Count dịch vụ</span>
-            </div>
-
-            @if (_order.Services.Count == 0)
-            {
-                <div class="services-empty">Không có dịch vụ nào được thêm vào đơn hàng này.</div>
-            }
-            else
-            {
-                <div class="services-table-wrapper">
-                    <table class="services-table">
-                        <thead>
-                            <tr>
-                                <th>Tên dịch vụ</th>
-                                <th>Số lượng</th>
-                                <th>Đơn giá</th>
-                                <th>Thành tiền</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @foreach (var service in _order.Services)
-                            {
-                                var quantity = service.Quantity ?? 0;
-                                var price = service.Price ?? 0m;
+                @if (_orderServices.Any())
+                {
+                    <div class="table-responsive">
+                        <table class="table table-sm">
+                            <thead>
                                 <tr>
-                                    <td>
-                                        <div class="service-name">
-                                            <span>@(service.ServiceName ?? $"Dịch vụ #{service.ServiceId}")</span>
-                                            @if (!string.IsNullOrWhiteSpace(service.ImageUrl))
-                                            {
-                                                <span class="service-badge">Có hình ảnh</span>
-                                            }
-                                        </div>
-                                    </td>
-                                    <td>@quantity</td>
-                                    <td>@FormatCurrency(price)</td>
-                                    <td>@FormatCurrency(price * quantity)</td>
+                                    <th>Dịch vụ</th>
+                                    <th class="text-center">Số lượng</th>
+                                    <th class="text-end">Đơn giá</th>
+                                    <th class="text-end">Thành tiền</th>
+                                    @if (CanModifyOrder())
+                                    {
+                                        <th class="text-center">Thao tác</th>
+                                    }
                                 </tr>
-                            }
-                        </tbody>
-                    </table>
-                </div>
-            }
-        </section>
-    }
-</div>
+                            </thead>
+                            <tbody>
+                                @foreach (var service in _orderServices)
+                                {
+                                    <tr>
+                                        <td>
+                                            <div class="d-flex align-items-center">
+                                                @if (!string.IsNullOrWhiteSpace(service.ServiceImage))
+                                                {
+                                                    <img src="@service.ServiceImage" alt="@service.ServiceName" class="me-2" style="width: 40px; height: 40px; object-fit: cover;" />
+                                                }
+                                                <div>
+                                                    <div>@service.ServiceName</div>
+                                                    <small class="text-muted">ID: @service.ServiceId</small>
+                                                </div>
+                                            </div>
+                                        </td>
+                                        <td class="text-center">@service.Quantity</td>
+                                        <td class="text-end">@service.Price.ToString("N0") VND</td>
+                                        <td class="text-end">@service.TotalPrice.ToString("N0") VND</td>
+                                        @if (CanModifyOrder())
+                                        {
+                                            <td class="text-center">
+                                                <button class="btn btn-sm btn-outline-primary me-1" @onclick="() => ShowEditServiceModal(service)">
+                                                    <span class="bi bi-pencil"></span>
+                                                </button>
+                                                <button class="btn btn-sm btn-outline-danger" @onclick="() => ShowDeleteServiceConfirm(service)">
+                                                    <span class="bi bi-trash"></span>
+                                                </button>
+                                            </td>
+                                        }
+                                    </tr>
+                                }
+                            </tbody>
+                            <tfoot>
+                                <tr>
+                                    <th colspan="3">Tổng tiền dịch vụ:</th>
+                                    <th class="text-end">@(_orderServices.Sum(s => s.TotalPrice).ToString("N0")) VND</th>
+                                    @if (CanModifyOrder())
+                                    {
+                                        <th></th>
+                                    }
+                                </tr>
+                                <tr>
+                                    <th colspan="3">Tổng tiền đơn hàng:</th>
+                                    <th class="text-end text-primary">@((_currentOrder.TotalPrice ?? 0).ToString("N0")) VND</th>
+                                    @if (CanModifyOrder())
+                                    {
+                                        <th></th>
+                                    }
+                                </tr>
+                            </tfoot>
+                        </table>
+                    </div>
+                }
+                else
+                {
+                    <p class="text-muted">Chưa có dịch vụ nào được đặt</p>
+                }
+            </div>
+
+            <div class="mt-4 d-flex gap-2">
+                @if (CanModifyOrder() && _currentOrder.StatusPayment == "Pending")
+                {
+                    <button class="btn btn-success" @onclick="UpdatePaymentStatusToPaid" disabled="@_isUpdatingStatus">
+                        @(_isUpdatingStatus ? "Đang xử lý..." : "Xác nhận thanh toán")
+                    </button>
+                }
+                @if (_currentOrder.StatusPayment == "Paid")
+                {
+                    <button class="btn btn-danger" @onclick="UpdatePaymentStatusToCancelled" disabled="@_isUpdatingStatus">
+                        @(_isUpdatingStatus ? "Đang xử lý..." : "Hủy đơn hàng")
+                    </button>
+                }
+            </div>
+        </div>
+    </div>
+}
+
+<Modal IsVisible="_showAddServiceModal" Title="Thêm dịch vụ vào đơn hàng" OnClose="CloseAddServiceModal">
+    <ChildContent>
+        <EditForm Model="_addServiceModel" OnValidSubmit="HandleAddServiceAsync">
+            <DataAnnotationsValidator />
+            
+            <div class="mb-3">
+                <label class="form-label">Dịch vụ <span class="text-danger">*</span></label>
+                <InputSelect @bind-Value="_addServiceModel.ServiceId" class="form-select" TValue="int">
+                    <option value="0">-- Chọn dịch vụ --</option>
+                    @foreach (var service in _availableServices)
+                    {
+                        <option value="@service.ServiceId">@service.ServiceName - @(service.Price?.ToString("N0") ?? "0") VND</option>
+                    }
+                </InputSelect>
+                <ValidationMessage For="@(() => _addServiceModel.ServiceId)" />
+            </div>
+
+            <div class="mb-3">
+                <label class="form-label">Số lượng <span class="text-danger">*</span></label>
+                <InputNumber @bind-Value="_addServiceModel.Quantity" class="form-control" Min="1" />
+                <ValidationMessage For="@(() => _addServiceModel.Quantity)" />
+            </div>
+
+            <div class="d-flex justify-content-end gap-2 mt-3">
+                <button type="button" class="btn btn-secondary" @onclick="CloseAddServiceModal">Hủy</button>
+                <button type="submit" class="btn btn-success" disabled="@_isSubmitting">
+                    @(_isSubmitting ? "Đang xử lý..." : "Thêm")
+                </button>
+            </div>
+        </EditForm>
+    </ChildContent>
+</Modal>
+
+<Modal IsVisible="_showEditServiceModal" Title="Cập nhật số lượng dịch vụ" OnClose="CloseEditServiceModal">
+    <ChildContent>
+        <EditForm Model="_editServiceModel" OnValidSubmit="HandleUpdateServiceAsync">
+            <DataAnnotationsValidator />
+            
+            <div class="mb-3">
+                <label class="form-label">Dịch vụ</label>
+                <input type="text" class="form-control" value="@_editingService?.ServiceName" readonly />
+            </div>
+
+            <div class="mb-3">
+                <label class="form-label">Số lượng <span class="text-danger">*</span></label>
+                <InputNumber @bind-Value="_editServiceModel.Quantity" class="form-control" Min="1" />
+                <ValidationMessage For="@(() => _editServiceModel.Quantity)" />
+            </div>
+
+            <div class="d-flex justify-content-end gap-2 mt-3">
+                <button type="button" class="btn btn-secondary" @onclick="CloseEditServiceModal">Hủy</button>
+                <button type="submit" class="btn btn-success" disabled="@_isSubmitting">
+                    @(_isSubmitting ? "Đang xử lý..." : "Cập nhật")
+                </button>
+            </div>
+        </EditForm>
+    </ChildContent>
+</Modal>
+
+<ConfirmDialog IsVisible="_showDeleteServiceConfirm"
+               Title="Xác nhận xóa"
+               Message="@($"Bạn có chắc chắn muốn xóa dịch vụ '{_deletingService?.ServiceName}' khỏi đơn hàng?")"
+               Type="ConfirmDialogType.Danger"
+               ConfirmText="Xóa"
+               OnConfirm="HandleDeleteServiceAsync"
+               OnCancel="CloseDeleteServiceConfirm" />
 
 @code {
-    private int _orderId;
-    private OrderModel? _order;
-    private bool _loading;
+    private OrderDetailByScheduleDTO? _currentOrder;
+    private IReadOnlyList<OrderServiceDTO> _orderServices = Array.Empty<OrderServiceDTO>();
+    private IReadOnlyList<ServiceDTO> _availableServices = Array.Empty<ServiceDTO>();
+    private bool _isLoading = false;
     private string? _error;
+    private int? _searchOrderId;
+    private bool _isSearching;
 
-    private async Task FetchOrder()
+    private bool _showAddServiceModal;
+    private OrderServiceCreateDTO _addServiceModel = new();
+    private bool _isSubmitting;
+
+    private bool _showEditServiceModal;
+    private OrderServiceUpdateDTO _editServiceModel = new();
+    private OrderServiceDTO? _editingService;
+
+    private bool _showDeleteServiceConfirm;
+    private OrderServiceDTO? _deletingService;
+
+    private bool _isUpdatingStatus;
+
+    private bool CanModifyOrder()
     {
-        if (_orderId <= 0)
+        return _currentOrder != null && _currentOrder.StatusPayment == "Pending";
+    }
+
+    private async Task SearchOrderAsync()
+    {
+        if (!_searchOrderId.HasValue)
         {
-            _error = "Enter a valid order id.";
+            Toast.ShowError("Vui lòng nhập mã đơn hàng");
             return;
         }
 
-        _loading = true;
+        _isSearching = true;
+        _isLoading = true;
         _error = null;
-        _order = null;
 
         try
         {
-            var order = await OrderService.GetOrderAsync(_orderId);
-            if (order is null)
+            _currentOrder = await OrderManagement.GetOrderByIdAsync(_searchOrderId.Value);
+            
+            if (_currentOrder != null)
             {
-                _error = "Order not found.";
+                _orderServices = await OrderManagement.GetOrderServicesAsync(_currentOrder.OrderId);
+                _addServiceModel.OrderId = _currentOrder.OrderId;
+                await LoadAvailableServicesAsync();
+                Toast.ShowSuccess("Tìm thấy đơn hàng");
             }
             else
             {
-                _order = order;
+                _error = "Không tìm thấy đơn hàng với mã này";
+                _orderServices = Array.Empty<OrderServiceDTO>();
+                Toast.ShowError("Không tìm thấy đơn hàng");
             }
         }
         catch (Exception ex)
         {
-            _error = $"Failed to load order: {ex.Message}";
+            _error = ex.Message;
+            Toast.ShowError($"Lỗi: {ex.Message}");
         }
         finally
         {
-            _loading = false;
+            _isLoading = false;
+            _isSearching = false;
         }
     }
 
-    private void ClearOrderId()
+    private async Task LoadAvailableServicesAsync()
     {
-        _orderId = 0;
-        _order = null;
-        _error = null;
+        try
+        {
+            if (_currentOrder != null)
+            {
+                var allServices = await ServiceManagement.GetAllAsync();
+                _availableServices = allServices.Where(s => s.Status == "Active" && (_currentOrder == null || s.FacId == _currentOrder.FacId)).ToList();
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Failed to load available services");
+        }
     }
 
-    private static string FormatCurrency(decimal? value)
-        => value.HasValue ? string.Format(System.Globalization.CultureInfo.GetCultureInfo("vi-VN"), "{0:N0}₫", value.Value) : "-";
+    private void ShowAddServiceModal()
+    {
+        _addServiceModel = new OrderServiceCreateDTO { OrderId = _currentOrder?.OrderId ?? 0 };
+        _showAddServiceModal = true;
+    }
 
-    private static string FormatDate(DateTime? date)
-        => date?.ToLocalTime().ToString("dd/MM/yyyy") ?? "Chưa xác định";
+    private void CloseAddServiceModal()
+    {
+        _showAddServiceModal = false;
+        _addServiceModel = new OrderServiceCreateDTO();
+    }
 
-    private static string FormatDateTime(DateTime? date)
-        => date?.ToLocalTime().ToString("dd/MM/yyyy HH:mm") ?? "Chưa cập nhật";
+    private async Task HandleAddServiceAsync()
+    {
+        _isSubmitting = true;
 
-    private static string GetStatusLabel(string? status)
-        => status?.ToLowerInvariant() switch
+        try
         {
-            "paid" => "Đã thanh toán",
-            "pending" => "Chờ thanh toán",
-            "cancelled" => "Đã huỷ",
-            _ => string.IsNullOrWhiteSpace(status) ? "Không xác định" : status
-        };
+            var result = await OrderManagement.AddServiceToOrderAsync(_addServiceModel);
 
-    private static string GetStatusBadgeClass(string? status)
-        => status?.ToLowerInvariant() switch
+            if (result.Success)
+            {
+                Toast.ShowSuccess(result.Message ?? "Thêm dịch vụ thành công");
+                CloseAddServiceModal();
+                await SearchOrderAsync(); // Reload order
+            }
+            else
+            {
+                Toast.ShowError(result.Message ?? "Không thể thêm dịch vụ");
+            }
+        }
+        catch (Exception ex)
         {
-            "paid" => "status-badge--success",
-            "pending" => "status-badge--warning",
-            "cancelled" => "status-badge--danger",
-            _ => "status-badge--muted"
+            Toast.ShowError($"Lỗi: {ex.Message}");
+        }
+        finally
+        {
+            _isSubmitting = false;
+        }
+    }
+
+    private void ShowEditServiceModal(OrderServiceDTO service)
+    {
+        _editingService = service;
+        _editServiceModel = new OrderServiceUpdateDTO { Quantity = service.Quantity };
+        _showEditServiceModal = true;
+    }
+
+    private void CloseEditServiceModal()
+    {
+        _showEditServiceModal = false;
+        _editingService = null;
+        _editServiceModel = new OrderServiceUpdateDTO();
+    }
+
+    private async Task HandleUpdateServiceAsync()
+    {
+        if (_editingService == null)
+        {
+            return;
+        }
+
+        _isSubmitting = true;
+
+        try
+        {
+            var result = await OrderManagement.UpdateOrderServiceAsync(_editingService.OrderServiceId, _editServiceModel);
+
+            if (result.Success)
+            {
+                Toast.ShowSuccess(result.Message ?? "Cập nhật dịch vụ thành công");
+                CloseEditServiceModal();
+                await SearchOrderAsync(); // Reload order
+            }
+            else
+            {
+                Toast.ShowError(result.Message ?? "Không thể cập nhật dịch vụ");
+            }
+        }
+        catch (Exception ex)
+        {
+            Toast.ShowError($"Lỗi: {ex.Message}");
+        }
+        finally
+        {
+            _isSubmitting = false;
+        }
+    }
+
+    private void ShowDeleteServiceConfirm(OrderServiceDTO service)
+    {
+        _deletingService = service;
+        _showDeleteServiceConfirm = true;
+    }
+
+    private void CloseDeleteServiceConfirm()
+    {
+        _showDeleteServiceConfirm = false;
+        _deletingService = null;
+    }
+
+    private async Task HandleDeleteServiceAsync()
+    {
+        if (_deletingService == null)
+        {
+            return;
+        }
+
+        try
+        {
+            var result = await OrderManagement.RemoveServiceFromOrderAsync(_deletingService.OrderServiceId);
+
+            if (result.Success)
+            {
+                Toast.ShowSuccess(result.Message ?? "Xóa dịch vụ thành công");
+                CloseDeleteServiceConfirm();
+                await SearchOrderAsync(); // Reload order
+            }
+            else
+            {
+                Toast.ShowError(result.Message ?? "Không thể xóa dịch vụ");
+            }
+        }
+        catch (Exception ex)
+        {
+            Toast.ShowError($"Lỗi: {ex.Message}");
+        }
+    }
+
+    private async Task UpdatePaymentStatusToPaid()
+    {
+        if (_currentOrder == null)
+        {
+            return;
+        }
+
+        await UpdatePaymentStatus(1); // Option 1 = Paid
+    }
+
+    private async Task UpdatePaymentStatusToCancelled()
+    {
+        if (_currentOrder == null)
+        {
+            return;
+        }
+
+        await UpdatePaymentStatus(2); // Option 2 = Cancelled
+    }
+
+    private async Task UpdatePaymentStatus(int option)
+    {
+        if (_currentOrder == null)
+        {
+            return;
+        }
+
+        _isUpdatingStatus = true;
+
+        try
+        {
+            var result = await OrderManagement.UpdateOrderPaymentStatusAsync(_currentOrder.OrderId, option);
+
+            if (result.Success)
+            {
+                Toast.ShowSuccess(result.Message ?? "Cập nhật trạng thái thành công");
+                await SearchOrderAsync(); // Reload order
+            }
+            else
+            {
+                Toast.ShowError(result.Message ?? "Không thể cập nhật trạng thái");
+            }
+        }
+        catch (Exception ex)
+        {
+            Toast.ShowError($"Lỗi: {ex.Message}");
+        }
+        finally
+        {
+            _isUpdatingStatus = false;
+        }
+    }
+
+    private string GetStatusBadgeClass(string? status)
+    {
+        return status switch
+        {
+            "Paid" => "bg-success",
+            "Pending" => "bg-warning",
+            "Cancelled" => "bg-danger",
+            _ => "bg-secondary"
         };
+    }
+
+    private string GetStatusText(string? status)
+    {
+        return status switch
+        {
+            "Paid" => "Đã thanh toán",
+            "Pending" => "Chờ thanh toán",
+            "Cancelled" => "Đã hủy",
+            _ => status ?? "N/A"
+        };
+    }
+
+    private int _currentUserId;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        var userIdClaim = authState.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier);
+        if (userIdClaim is not null && int.TryParse(userIdClaim.Value, out var userId))
+        {
+            _currentUserId = userId;
+        }
+    }
 }

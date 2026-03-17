@@ -1,0 +1,34 @@
+# ============================================================
+# Dockerfile for SportZone API (.NET 8)
+# Build context MUST be the repo root (SPORTZONE_BLAZOR/)
+# ============================================================
+
+FROM mcr.microsoft.com/dotnet/sdk:8.0 AS build
+WORKDIR /src
+
+# Copy project files first for layer caching
+COPY SportZone.Shared/SportZone.Shared.csproj SportZone.Shared/
+COPY SportZone_API/SportZone_API.csproj SportZone_API/
+RUN dotnet restore SportZone_API/SportZone_API.csproj
+
+# Copy all source
+COPY SportZone.Shared/ SportZone.Shared/
+COPY SportZone_API/ SportZone_API/
+
+# Publish
+RUN dotnet publish SportZone_API/SportZone_API.csproj -c Release -o /app/publish --no-restore
+
+# ---------- Runtime ----------
+FROM mcr.microsoft.com/dotnet/aspnet:8.0 AS runtime
+WORKDIR /app
+
+# Create directories for uploaded images
+RUN mkdir -p wwwroot/FacilityImages wwwroot/ServiceImages
+
+COPY --from=build /app/publish .
+
+# Render uses PORT env var
+ENV ASPNETCORE_URLS=http://+:${PORT:-10000}
+EXPOSE 10000
+
+ENTRYPOINT ["dotnet", "SportZone_API.dll"]

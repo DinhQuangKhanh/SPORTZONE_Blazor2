@@ -1,15 +1,78 @@
 @page "/payment-success"
+@inject NavigationManager Navigation
+@inject IToastService Toast
+@attribute [AllowAnonymous]
 
 <PageTitle>Thanh toán thành công</PageTitle>
 
-<div class="status-page">
-    <div class="status-card status-card--success">
-        <div class="status-icon">✅</div>
-        <h1>Thanh toán thành công!</h1>
-        <p>Đơn đặt sân của bạn đã được xác nhận. Vui lòng kiểm tra email để xem chi tiết và hoá đơn.</p>
-        <div class="status-actions">
-            <a class="btn btn-primary" href="/booking-history">Xem lịch sử đặt sân</a>
-            <a class="btn btn-secondary" href="/">Tiếp tục đặt sân</a>
+<section class="container py-5" style="max-width:600px;">
+    <div class="text-center mb-4">
+        <div class="mb-3">
+            <span class="bi bi-check-circle-fill text-success" style="font-size: 4rem;"></span>
+        </div>
+        <h1 class="text-success">Thanh toán thành công!</h1>
+        <p class="text-secondary">Cảm ơn bạn đã sử dụng dịch vụ của SportZone</p>
+    </div>
+
+    <div class="card">
+        <div class="card-body">
+            @if (!string.IsNullOrWhiteSpace(_bookingId))
+            {
+                <h5 class="card-title">Thông tin đặt sân</h5>
+                <p class="mb-2">
+                    <strong>Mã đặt sân:</strong> #@_bookingId
+                </p>
+            }
+            
+            @if (!string.IsNullOrWhiteSpace(_message))
+            {
+                <p class="mb-0">
+                    <strong>Thông báo:</strong> @_message
+                </p>
+            }
+
+            <div class="alert alert-info mt-3 mb-0">
+                <small>
+                    <strong>Lưu ý:</strong> Bạn sẽ nhận được email xác nhận đặt sân trong vài phút tới. 
+                    Vui lòng kiểm tra email và đến đúng giờ đã đặt.
+                </small>
+            </div>
         </div>
     </div>
-</div>
+
+    <div class="mt-4 d-flex gap-2 justify-content-center">
+        <a href="/booking-history" class="btn btn-success">
+            <span class="bi bi-clock-history me-2"></span>Xem lịch sử đặt sân
+        </a>
+        <a href="/" class="btn btn-outline-secondary">
+            <span class="bi bi-house-door me-2"></span>Về trang chủ
+        </a>
+    </div>
+</section>
+
+@code {
+    private string? _bookingId;
+    private string? _message;
+
+    [SupplyParameterFromQuery(Name = "bookingId")]
+    public string? BookingId { get; set; }
+
+    [SupplyParameterFromQuery(Name = "message")]
+    public string? Message { get; set; }
+
+    protected override void OnInitialized()
+    {
+        _bookingId = BookingId;
+        _message = Message;
+        
+        if (!string.IsNullOrWhiteSpace(_bookingId))
+        {
+            Toast.ShowSuccess($"Đặt sân thành công! Mã đặt sân: #{_bookingId}");
+        }
+        else
+        {
+            Toast.ShowSuccess("Thanh toán thành công!");
+        }
+    }
+}
+

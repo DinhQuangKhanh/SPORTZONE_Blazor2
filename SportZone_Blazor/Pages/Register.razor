@@ -1,0 +1,221 @@
+@page "/register"
+@inject IRegisterService RegisterService
+@inject NavigationManager Navigation
+@inject IToastService Toast
+@attribute [AllowAnonymous]
+@using Microsoft.AspNetCore.Components.Forms
+@using Microsoft.AspNetCore.Components
+
+<PageTitle>Đăng ký</PageTitle>
+
+<section class="container py-5" style="max-width:600px;">
+    <h1 class="mb-3">Đăng ký tài khoản</h1>
+    <p class="text-secondary">Tạo tài khoản mới để sử dụng SportZone</p>
+
+    @if (!string.IsNullOrWhiteSpace(_error))
+    {
+        <div class="alert alert-danger">@_error</div>
+    }
+
+    <EditForm Model="_model" OnValidSubmit="HandleRegisterAsync" enctype="multipart/form-data">
+        <DataAnnotationsValidator />
+        
+        <div class="row g-3">
+            <div class="col-md-6">
+                <label class="form-label">Vai trò <span class="text-danger">*</span></label>
+                <InputSelect @bind-Value="_model.RoleName" class="form-select" onchange="HandleRoleChange">
+                    <option value="">-- Chọn vai trò --</option>
+                    <option value="Customer">Khách hàng</option>
+                    <option value="Field_Owner">Chủ sân</option>
+                    <option value="Staff">Nhân viên</option>
+                </InputSelect>
+                <ValidationMessage For="@(() => _model.RoleName)" />
+            </div>
+            
+            <div class="col-md-6">
+                <label class="form-label">Tên <span class="text-danger">*</span></label>
+                <InputText @bind-Value="_model.Name" class="form-control" />
+                <ValidationMessage For="@(() => _model.Name)" />
+            </div>
+            
+            <div class="col-md-6">
+                <label class="form-label">Email <span class="text-danger">*</span></label>
+                <InputText @bind-Value="_model.Email" class="form-control" type="email" />
+                <ValidationMessage For="@(() => _model.Email)" />
+            </div>
+            
+            <div class="col-md-6">
+                <label class="form-label">Số điện thoại <span class="text-danger">*</span></label>
+                <InputText @bind-Value="_model.Phone" class="form-control" />
+                <ValidationMessage For="@(() => _model.Phone)" />
+            </div>
+            
+            <div class="col-md-6">
+                <label class="form-label">Mật khẩu <span class="text-danger">*</span></label>
+                <InputText @bind-Value="_model.Password" class="form-control" type="password" />
+                <ValidationMessage For="@(() => _model.Password)" />
+                <small class="text-muted">Tối thiểu 10 ký tự, bao gồm chữ hoa, chữ thường, số và ký tự đặc biệt</small>
+            </div>
+            
+            <div class="col-md-6">
+                <label class="form-label">Xác nhận mật khẩu <span class="text-danger">*</span></label>
+                <InputText @bind-Value="_model.ConfirmPassword" class="form-control" type="password" />
+                <ValidationMessage For="@(() => _model.ConfirmPassword)" />
+            </div>
+
+            @* Staff-specific fields *@
+            @if (_model.RoleName == "Staff")
+            {
+                <div class="col-md-6">
+                    <label class="form-label">Ngày sinh</label>
+                    <InputDate @bind-Value="_dobDate" class="form-control" />
+                </div>
+                
+                <div class="col-md-6">
+                    <label class="form-label">Cơ sở</label>
+                    <InputSelect @bind-Value="_model.FacId" class="form-select" TValue="int?">
+                        <option value="">-- Chọn cơ sở (tùy chọn) --</option>
+                        @foreach (var fac in _facilities)
+                        {
+                            <option value="@fac.FacId">@fac.Name</option>
+                        }
+                    </InputSelect>
+                </div>
+                
+                <div class="col-md-6">
+                    <label class="form-label">Ngày bắt đầu</label>
+                    <InputDate @bind-Value="_startDate" class="form-control" />
+                </div>
+                
+                <div class="col-md-6">
+                    <label class="form-label">Ngày kết thúc</label>
+                    <InputDate @bind-Value="_endDate" class="form-control" />
+                </div>
+                
+                <div class="col-12">
+                    <label class="form-label">Ảnh đại diện</label>
+                    <InputFile OnChange="HandleFileSelected" class="form-control" accept="image/*" />
+                    @if (_selectedImageFile is not null)
+                    {
+                        <small class="text-muted">Đã chọn: @_selectedImageFile.Name (@(_selectedImageFile.Size / 1024) KB)</small>
+                    }
+                </div>
+            }
+        </div>
+
+        <div class="mt-4">
+            <button class="btn btn-success w-100" disabled="@_isSubmitting">
+                @(_isSubmitting ? "Đang đăng ký..." : "Đăng ký")
+            </button>
+        </div>
+        
+        <div class="mt-3 text-center">
+            <p class="text-muted mb-0">
+                Đã có tài khoản? 
+                <a href="/login">Đăng nhập tại đây</a>
+            </p>
+        </div>
+    </EditForm>
+</section>
+
+@code {
+    private readonly RegisterDto _model = new();
+    private bool _isSubmitting;
+    private string? _error;
+    private IBrowserFile? _selectedImageFile;
+    
+    private DateTime? _dobDate;
+    private DateTime? _startDate;
+    private DateTime? _endDate;
+    
+    private List<FacilityDetailDto> _facilities = new();
+    
+    [Inject] private IFacilityManagementService? FacilityManagement { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Load facilities for Staff role
+        await LoadFacilitiesAsync();
+    }
+
+    private async Task LoadFacilitiesAsync()
+    {
+        try
+        {
+            if (FacilityManagement is not null)
+            {
+                _facilities = (await FacilityManagement.GetAllAsync()).ToList();
+            }
+        }
+        catch
+        {
+            // Silently fail - facilities are optional for registration
+        }
+    }
+
+    private void HandleRoleChange(ChangeEventArgs e)
+    {
+        _model.RoleName = e.Value?.ToString() ?? string.Empty;
+        
+        // Clear staff-specific fields when role changes
+        if (_model.RoleName != "Staff")
+        {
+            _model.Dob = null;
+            _model.FacId = null;
+            _model.StartTime = null;
+            _model.EndTime = null;
+            _dobDate = null;
+            _startDate = null;
+            _endDate = null;
+            _selectedImageFile = null;
+        }
+    }
+
+    private void HandleFileSelected(InputFileChangeEventArgs e)
+    {
+        _selectedImageFile = e.File;
+    }
+
+    private async Task HandleRegisterAsync()
+    {
+        _isSubmitting = true;
+        _error = null;
+
+        try
+        {
+        // Convert DateTime? to DateOnly? for Staff fields
+        if (_model.RoleName == "Staff")
+        {
+            if (_dobDate.HasValue)
+                _model.Dob = DateOnly.FromDateTime(_dobDate.Value);
+            
+            if (_startDate.HasValue)
+                _model.StartTime = DateOnly.FromDateTime(_startDate.Value);
+            
+            if (_endDate.HasValue)
+                _model.EndTime = DateOnly.FromDateTime(_endDate.Value);
+        }
+
+            var result = await RegisterService.RegisterAsync(_model, _selectedImageFile);
+
+            if (result.Success)
+            {
+                Toast.ShowSuccess(result.Message ?? "Đăng ký thành công");
+                Navigation.NavigateTo("/login");
+            }
+            else
+            {
+                _error = result.Message ?? "Đăng ký thất bại";
+            }
+        }
+        catch (Exception ex)
+        {
+            _error = $"Lỗi: {ex.Message}";
+        }
+        finally
+        {
+            _isSubmitting = false;
+        }
+    }
+}
+

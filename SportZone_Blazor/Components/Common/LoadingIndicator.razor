@@ -1,0 +1,14 @@
+@namespace SportZone_Blazor.Components.Common
+
+<div class="loading-indicator">
+    <div class="spinner-border text-success" role="status">
+        <span class="visually-hidden">Loading...</span>
+    </div>
+    <p>@Message</p>
+</div>
+
+@code {
+    [Parameter]
+    public string Message { get; set; } = "Đang tải dữ liệu từ SportZone_API...";
+}
+

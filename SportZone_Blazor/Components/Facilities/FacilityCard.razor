@@ -1,0 +1,33 @@
+@namespace SportZone_Blazor.Components.Facilities
+
+<div class="facility-card shadow-sm">
+    <div class="facility-card__header">
+        <h5>@Facility.Name</h5>
+        <div class="facility-card__tags">
+            @foreach (var tag in Facility.CategoryFields.Take(3))
+            {
+                <span class="badge bg-success-subtle text-success-emphasis">@tag.CategoryFieldName</span>
+            }
+            @if (Facility.CategoryFields.Count > 3)
+            {
+                <span class="badge bg-light text-secondary">+@((Facility.CategoryFields.Count - 3))</span>
+            }
+        </div>
+    </div>
+    <p class="facility-card__description">@Facility.Description</p>
+    <dl class="facility-card__meta">
+        <dt>Địa chỉ</dt>
+        <dd>@Facility.Address</dd>
+        <dt>Thời gian</dt>
+        <dd>@Facility.DisplayOpenTime - @Facility.DisplayCloseTime</dd>
+    </dl>
+    <div class="facility-card__actions">
+        <button class="btn btn-outline-success btn-sm" @onclick="() => OnSelectFacility.InvokeAsync(Facility.FacId)">Xem chi tiết</button>
+    </div>
+</div>
+
+@code {
+    [Parameter] public FacilityDetailModel Facility { get; set; } = default!;
+    [Parameter] public EventCallback<int> OnSelectFacility { get; set; }
+}
+

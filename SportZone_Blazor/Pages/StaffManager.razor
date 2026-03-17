@@ -1,186 +1,412 @@
 @page "/staff-manager"
+@attribute [Authorize]
+@inject IStaffManagementService StaffManagement
+@inject IFacilityManagementService FacilityManagement
+@inject IToastService Toast
+@inject AuthenticationStateProvider AuthStateProvider
+@inject NavigationManager Navigation
+@using SportZone.Shared.DTOs
 
-<PageTitle>Quản lý nhân viên - SportZone</PageTitle>
+<PageTitle>Quản lý nhân viên</PageTitle>
 
-<div class="admin-page staff-manager">
-    <div class="admin-header">
+<section class="mb-4">
+    <div class="d-flex justify-content-between align-items-center">
         <div>
-            <h1>Quản lý nhân viên</h1>
-            <p class="subtitle">Theo dõi đội ngũ hỗ trợ tại cơ sở và cập nhật trạng thái làm việc.</p>
+            <h1 class="mb-1">Quản lý nhân viên</h1>
+            <p class="text-secondary">Tạo, sửa, xóa thông tin nhân viên</p>
         </div>
-        <div class="staff-manager__actions">
-            <button class="btn btn-primary" disabled title="Tính năng đang phát triển">+ Mời nhân viên</button>
-        </div>
+        <button class="btn btn-success" @onclick="ShowCreateModal">
+            <span class="bi bi-plus-circle me-2"></span>Thêm nhân viên mới
+        </button>
     </div>
+</section>
 
-    <div class="staff-toolbar">
-        <div class="search-input-wrapper">
-            <input type="search"
-                   placeholder="Tìm theo tên, số điện thoại hoặc cơ sở"
-                   @bind="_searchTerm"
-                   @bind:event="oninput"
-                   class="search-input" />
-            @if (!string.IsNullOrWhiteSpace(_searchTerm))
-            {
-                <button type="button" class="clear-search" @onclick="ClearSearch">✕</button>
-            }
-        </div>
-        <label class="filter-select">
-            <span>Trạng thái</span>
-            <select @bind="_statusFilter">
-                <option value="all">Tất cả</option>
-                <option value="active">Đang làm việc</option>
-                <option value="inactive">Tạm nghỉ</option>
-            </select>
-        </label>
-    </div>
+@if (_isLoading)
+{
+    <LoadingIndicator Message="Đang tải danh sách nhân viên..." />
+}
+else if (!string.IsNullOrWhiteSpace(_error))
+{
+    <div class="alert alert-danger">@_error</div>
+}
+else
+{
+    <DataTable TItem="StaffDto" Items="_staff" EmptyMessage="Chưa có nhân viên nào">
+        <HeaderTemplate>
+            <th>Tên</th>
+            <th>Email</th>
+            <th>Điện thoại</th>
+            <th>Cơ sở</th>
+            <th>Trạng thái</th>
+            <th>Vai trò</th>
+        </HeaderTemplate>
+        <RowTemplate Context="staff">
+            <td>
+                <strong>@staff.Name</strong>
+                <br />
+                @if (staff.Dob.HasValue)
+                {
+                    <small class="text-muted">Sinh: @staff.Dob.Value.ToString("dd/MM/yyyy")</small>
+                }
+            </td>
+            <td>@staff.Email</td>
+            <td>@staff.Phone</td>
+            <td>
+                @if (staff.FacId.HasValue)
+                {
+                    var facility = _facilities.FirstOrDefault(f => f.FacId == staff.FacId.Value);
+                    <span>@(facility?.Name ?? $"Cơ sở #{staff.FacId}")</span>
+                }
+                else
+                {
+                    <span class="text-muted">Chưa gán</span>
+                }
+            </td>
+            <td>
+                <StatusBadge Status="@staff.Status" />
+            </td>
+            <td>
+                <span class="badge bg-primary-subtle text-primary-emphasis">@staff.RoleName</span>
+            </td>
+        </RowTemplate>
+        <Actions Context="staff">
+            <button class="btn btn-sm btn-outline-primary me-1" @onclick="() => ShowEditModal(staff)">
+                <span class="bi bi-pencil"></span>
+            </button>
+            <button class="btn btn-sm btn-outline-danger" @onclick="() => ShowDeleteConfirm(staff)">
+                <span class="bi bi-trash"></span>
+            </button>
+        </Actions>
+    </DataTable>
+}
 
-    <div class="stats-grid staff-manager__stats">
-        <div class="stat-card">
-            <span class="stat-label">Tổng nhân viên</span>
-            <span class="stat-value">@_staff.Count</span>
-            <span class="stat-change">Hiển thị @Filtered.Count() nhân viên</span>
-        </div>
-        <div class="stat-card">
-            <span class="stat-label">Đang làm việc</span>
-            <span class="stat-value">@_staff.Count(s => s.Status == StaffStatus.Active)</span>
-            <span class="stat-change positive">@GetActivePercentage()% hoạt động</span>
-        </div>
-        <div class="stat-card">
-            <span class="stat-label">Số cơ sở</span>
-            <span class="stat-value">@_staff.SelectMany(s => s.FacilityNames).Distinct().Count()</span>
-            <span class="stat-change">Phân bổ theo cơ sở</span>
-        </div>
-        <div class="stat-card">
-            <span class="stat-label">Thời gian trung bình</span>
-            <span class="stat-value">@GetAverageTenure()</span>
-            <span class="stat-change">Kể từ ngày gia nhập</span>
-        </div>
-    </div>
-
-    <div class="staff-table-wrapper">
-        @if (!Filtered.Any())
+<Modal IsVisible="_showModal" Title="@_modalTitle" Size="ModalSize.Large" OnClose="CloseModal">
+    <ChildContent>
+        @if (_isEditMode)
         {
-            <div class="staff-empty">Không tìm thấy nhân viên phù hợp với tiêu chí lọc.</div>
+            <EditForm Model="_editFormModel" OnValidSubmit="HandleSubmitAsync">
+                <DataAnnotationsValidator />
+                
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <label class="form-label">Tên</label>
+                        <InputText @bind-Value="_editFormModel.Name" class="form-control" />
+                        <ValidationMessage For="@(() => _editFormModel.Name)" />
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">Email</label>
+                        <InputText @bind-Value="_editFormModel.Email" class="form-control" type="email" />
+                        <ValidationMessage For="@(() => _editFormModel.Email)" />
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">Điện thoại</label>
+                        <InputText @bind-Value="_editFormModel.Phone" class="form-control" />
+                        <ValidationMessage For="@(() => _editFormModel.Phone)" />
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">Trạng thái</label>
+                        <InputText @bind-Value="_editFormModel.Status" class="form-control" />
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">Ngày sinh</label>
+                        <InputDate @bind-Value="_editFormModel.Dob" class="form-control" />
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">Cơ sở</label>
+                        <InputSelect @bind-Value="_editFormModel.FacId" class="form-select" TValue="int?">
+                            <option value="">-- Không gán --</option>
+                            @foreach (var fac in _facilities)
+                            {
+                                <option value="@fac.FacId">@fac.Name</option>
+                            }
+                        </InputSelect>
+                    </div>
+                </div>
+
+                <div class="mt-3 d-flex justify-content-end gap-2">
+                    <button type="button" class="btn btn-secondary" @onclick="CloseModal">Hủy</button>
+                    <button type="submit" class="btn btn-success" disabled="@_isSubmitting">
+                        @(_isSubmitting ? "Đang xử lý..." : "Cập nhật")
+                    </button>
+                </div>
+            </EditForm>
         }
         else
         {
-            <table class="staff-table">
-                <thead>
-                    <tr>
-                        <th>Nhân viên</th>
-                        <th>SĐT</th>
-                        <th>Email</th>
-                        <th>Cơ sở phụ trách</th>
-                        <th>Ngày tham gia</th>
-                        <th>Trạng thái</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach (var staff in Filtered)
-                    {
-                        <tr>
-                            <td>
-                                <div class="staff-info">
-                                    <div class="avatar">@staff.Initials</div>
-                                    <div>
-                                        <span class="name">@staff.Name</span>
-                                        <span class="role">@staff.Role</span>
-                                    </div>
-                                </div>
-                            </td>
-                            <td>@staff.Phone</td>
-                            <td>@staff.Email</td>
-                            <td>@string.Join(", ", staff.FacilityNames)</td>
-                            <td>@staff.StartDate.ToString("dd/MM/yyyy")</td>
-                            <td>
-                                <span class="status-badge @(staff.Status == StaffStatus.Active ? "status-badge--success" : "status-badge--muted")">
-                                    @(staff.Status == StaffStatus.Active ? "Đang làm việc" : "Tạm nghỉ")
-                                </span>
-                            </td>
-                        </tr>
-                    }
-                </tbody>
-            </table>
+            <EditForm Model="_createFormModel" OnValidSubmit="HandleSubmitAsync">
+                <DataAnnotationsValidator />
+                
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <label class="form-label">Tên <span class="text-danger">*</span></label>
+                        <InputText @bind-Value="_createFormModel.Name" class="form-control" />
+                        <ValidationMessage For="@(() => _createFormModel.Name)" />
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">Email <span class="text-danger">*</span></label>
+                        <InputText @bind-Value="_createFormModel.Email" class="form-control" type="email" />
+                        <ValidationMessage For="@(() => _createFormModel.Email)" />
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">Điện thoại <span class="text-danger">*</span></label>
+                        <InputText @bind-Value="_createFormModel.Phone" class="form-control" />
+                        <ValidationMessage For="@(() => _createFormModel.Phone)" />
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">Vai trò <span class="text-danger">*</span></label>
+                        <InputText @bind-Value="_createFormModel.RoleName" class="form-control" placeholder="VD: Staff" />
+                        <ValidationMessage For="@(() => _createFormModel.RoleName)" />
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">Mật khẩu <span class="text-danger">*</span></label>
+                        <InputText @bind-Value="_createFormModel.Password" class="form-control" type="password" />
+                        <ValidationMessage For="@(() => _createFormModel.Password)" />
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">Xác nhận mật khẩu <span class="text-danger">*</span></label>
+                        <InputText @bind-Value="_createFormModel.ConfirmPassword" class="form-control" type="password" />
+                        <ValidationMessage For="@(() => _createFormModel.ConfirmPassword)" />
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">Ngày sinh</label>
+                        <InputDate @bind-Value="_createFormModel.Dob" class="form-control" />
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">Cơ sở</label>
+                        <InputSelect @bind-Value="_createFormModel.FacId" class="form-select" TValue="int?">
+                            <option value="">-- Không gán --</option>
+                            @foreach (var fac in _facilities)
+                            {
+                                <option value="@fac.FacId">@fac.Name</option>
+                            }
+                        </InputSelect>
+                    </div>
+                </div>
+
+                <div class="mt-3 d-flex justify-content-end gap-2">
+                    <button type="button" class="btn btn-secondary" @onclick="CloseModal">Hủy</button>
+                    <button type="submit" class="btn btn-success" disabled="@_isSubmitting">
+                        @(_isSubmitting ? "Đang xử lý..." : "Tạo mới")
+                    </button>
+                </div>
+            </EditForm>
         }
-    </div>
-</div>
+    </ChildContent>
+</Modal>
+
+<ConfirmDialog IsVisible="_showDeleteConfirm"
+               Title="Xác nhận xóa"
+               Message="@($"Bạn có chắc chắn muốn xóa nhân viên '{_deleteTarget?.Name}'?")"
+               Type="ConfirmDialogType.Danger"
+               ConfirmText="Xóa"
+               OnConfirm="HandleDeleteAsync"
+               OnCancel="CloseDeleteConfirm" />
 
 @code {
-    private readonly List<StaffRecord> _staff =
-    [
-        new("Nguyễn Minh Khoa", "0355 123 456", "khoa.nguyen@sportzone.vn", StaffStatus.Active, DateOnly.FromDateTime(DateTime.Today.AddYears(-2)), new[] { "SportZone Quận 1" }, "Quản lý ca"),
-        new("Lê Thị Thuỷ", "0378 222 333", "thuy.le@sportzone.vn", StaffStatus.Active, DateOnly.FromDateTime(DateTime.Today.AddMonths(-14)), new[] { "SportZone Quận 1", "SportZone Thủ Đức" }, "Điều phối viên"),
-        new("Trần Hữu Phúc", "0903 456 789", "phuc.tran@sportzone.vn", StaffStatus.Inactive, DateOnly.FromDateTime(DateTime.Today.AddMonths(-30)), new[] { "SportZone Quận 7" }, "Nhân viên kỹ thuật"),
-        new("Phạm Quốc Huy", "0912 888 777", "huy.pham@sportzone.vn", StaffStatus.Active, DateOnly.FromDateTime(DateTime.Today.AddMonths(-7)), new[] { "SportZone Quận 1" }, "Lễ tân"),
-        new("Đỗ Kim Ngân", "0987 654 321", "ngan.do@sportzone.vn", StaffStatus.Active, DateOnly.FromDateTime(DateTime.Today.AddMonths(-20)), new[] { "SportZone Thủ Đức" }, "Hỗ trợ khách hàng")
-    ];
+    private IReadOnlyList<StaffDto> _staff = Array.Empty<StaffDto>();
+    private IReadOnlyList<FacilityDetailDto> _facilities = Array.Empty<FacilityDetailDto>();
+    private bool _isLoading = true;
+    private string? _error;
 
-    private string _searchTerm = string.Empty;
-    private string _statusFilter = "all";
+    private bool _showModal;
+    private string _modalTitle = "";
+    private RegisterDto _createFormModel = new();
+    private UpdateStaffDto _editFormModel = new();
+    private bool _isEditMode;
+    private int _editId;
+    private bool _isSubmitting;
 
-    private IEnumerable<StaffRecord> Filtered => _staff
-        .Where(MatchesStatus)
-        .Where(MatchesSearch);
+    private bool _showDeleteConfirm;
+    private StaffDto? _deleteTarget;
+    private int _currentUserId;
+    private string? _currentUserRole;
 
-    private void ClearSearch()
+    protected override async Task OnInitializedAsync()
     {
-        _searchTerm = string.Empty;
-    }
-
-    private bool MatchesStatus(StaffRecord staff) => _statusFilter switch
-    {
-        "active" => staff.Status == StaffStatus.Active,
-        "inactive" => staff.Status == StaffStatus.Inactive,
-        _ => true
-    };
-
-    private bool MatchesSearch(StaffRecord staff)
-    {
-        if (string.IsNullOrWhiteSpace(_searchTerm))
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        var roleClaim = authState.User.FindFirst(System.Security.Claims.ClaimTypes.Role);
+        _currentUserRole = roleClaim?.Value;
+        
+        // Customers (RoleId "1") cannot access manager pages
+        if (_currentUserRole == "1")
         {
-            return true;
+            Navigation.NavigateTo("/", forceLoad: true);
+            return;
+        }
+        
+        var userIdClaim = authState.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier);
+        if (userIdClaim is not null && int.TryParse(userIdClaim.Value, out var userId))
+        {
+            _currentUserId = userId;
         }
 
-        var term = _searchTerm.Trim();
-        return staff.Name.Contains(term, StringComparison.OrdinalIgnoreCase)
-            || staff.Phone.Contains(term, StringComparison.OrdinalIgnoreCase)
-            || staff.Email.Contains(term, StringComparison.OrdinalIgnoreCase)
-            || staff.FacilityNames.Any(name => name.Contains(term, StringComparison.OrdinalIgnoreCase));
+        await LoadFacilitiesAsync();
+        await LoadStaffAsync();
     }
 
-    private int GetActivePercentage()
-        => _staff.Count == 0 ? 0 : (int)Math.Round((double)_staff.Count(s => s.Status == StaffStatus.Active) / _staff.Count * 100);
-
-    private string GetAverageTenure()
+    private async Task LoadFacilitiesAsync()
     {
-        if (_staff.Count == 0)
+        try
         {
-            return "--";
+            if (_currentUserId > 0)
+            {
+                _facilities = await FacilityManagement.GetByUserIdAsync(_currentUserId);
+            }
+            else
+            {
+                _facilities = await FacilityManagement.GetAllAsync();
+            }
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+    }
+
+    private async Task LoadStaffAsync()
+    {
+        _isLoading = true;
+        _error = null;
+
+        try
+        {
+            // Admin (RoleId "3") can see all staff
+            // FieldOwner (RoleId "2") can only see their own staff
+            if (_currentUserRole == "3")
+            {
+                _staff = await StaffManagement.GetAllAsync();
+            }
+            else if (_currentUserRole == "2" && _currentUserId > 0)
+            {
+                // FieldOwner uses their own userId as fieldOwnerId
+                _staff = await StaffManagement.GetByFieldOwnerIdAsync(_currentUserId);
+            }
+            else
+            {
+                _staff = Array.Empty<StaffDto>();
+                _error = "Bạn không có quyền xem danh sách nhân viên";
+            }
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private void ShowCreateModal()
+    {
+        _isEditMode = false;
+        _modalTitle = "Thêm nhân viên mới";
+        _createFormModel = new RegisterDto { RoleName = "Staff" };
+        _showModal = true;
+    }
+
+    private void ShowEditModal(StaffDto staff)
+    {
+        _isEditMode = true;
+        _editId = staff.UId;
+        _modalTitle = $"Chỉnh sửa: {staff.Name}";
+        _editFormModel = new UpdateStaffDto
+        {
+            Name = staff.Name,
+            Email = staff.Email,
+            Phone = staff.Phone,
+            Status = staff.Status,
+            Dob = staff.Dob,
+            FacId = staff.FacId,
+            StartTime = staff.StartTime,
+            EndTime = staff.EndTime
+        };
+        _showModal = true;
+    }
+
+    private void CloseModal()
+    {
+        _showModal = false;
+        _createFormModel = new RegisterDto();
+        _editFormModel = new UpdateStaffDto();
+    }
+
+    private async Task HandleSubmitAsync()
+    {
+        _isSubmitting = true;
+
+        try
+        {
+            CrudServiceResponse<StaffDto> result;
+
+            if (_isEditMode)
+            {
+                result = await StaffManagement.UpdateAsync(_editId, _editFormModel);
+            }
+            else
+            {
+                result = await StaffManagement.CreateAsync(_createFormModel);
+            }
+
+            if (result.Success)
+            {
+                Toast.ShowSuccess(result.Message ?? (_isEditMode ? "Cập nhật thành công" : "Tạo mới thành công"));
+                CloseModal();
+                await LoadStaffAsync();
+            }
+            else
+            {
+                Toast.ShowError(result.Message ?? "Thao tác thất bại");
+            }
+        }
+        catch (Exception ex)
+        {
+            Toast.ShowError($"Lỗi: {ex.Message}");
+        }
+        finally
+        {
+            _isSubmitting = false;
+        }
+    }
+
+    private void ShowDeleteConfirm(StaffDto staff)
+    {
+        _deleteTarget = staff;
+        _showDeleteConfirm = true;
+    }
+
+    private void CloseDeleteConfirm()
+    {
+        _showDeleteConfirm = false;
+        _deleteTarget = null;
+    }
+
+    private async Task HandleDeleteAsync()
+    {
+        if (_deleteTarget is null)
+        {
+            return;
         }
 
-        var totalDays = _staff.Sum(staff => (DateTime.Today - staff.StartDate.ToDateTime(TimeOnly.MinValue)).TotalDays);
-        var averageDays = totalDays / _staff.Count;
-
-        if (averageDays < 30)
+        try
         {
-            return $"{averageDays:0} ngày";
+            var result = await StaffManagement.DeleteAsync(_deleteTarget.UId);
+            
+            if (result.Success)
+            {
+                Toast.ShowSuccess(result.Message ?? "Xóa nhân viên thành công");
+                CloseDeleteConfirm();
+                await LoadStaffAsync();
+            }
+            else
+            {
+                Toast.ShowError(result.Message ?? "Không thể xóa nhân viên");
+            }
         }
-
-        var months = averageDays / 30.4375;
-        return months >= 12 ? $"~{months / 12:0.#} năm" : $"~{months:0.#} tháng";
-    }
-
-    private enum StaffStatus
-    {
-        Active,
-        Inactive
-    }
-
-    private sealed record StaffRecord(string Name, string Phone, string Email, StaffStatus Status, DateOnly StartDate, IEnumerable<string> FacilityNames, string Role)
-    {
-        public IEnumerable<string> FacilityNames { get; } = FacilityNames;
-        public string Role { get; } = Role;
-        public string Initials => string.Join(string.Empty, Name.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Take(2).Select(part => part[0])).ToUpperInvariant();
+        catch (Exception ex)
+        {
+            Toast.ShowError($"Lỗi: {ex.Message}");
+        }
     }
 }
+

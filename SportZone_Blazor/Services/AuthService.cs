@@ -1,200 +1,170 @@
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
-using Microsoft.Extensions.Logging;
-using System.Collections.Generic;
-using System.Linq;
+using Microsoft.AspNetCore.Components.Authorization;
+using Microsoft.Extensions.Options;
+using SportZone_Blazor.Models;
+using SportZone_Blazor.Options;
+using SportZone.Shared.DTOs;
 
 namespace SportZone_Blazor.Services;
 
-public sealed class AuthService : IAuthService
+public interface IAuthService
+{
+    Task<AuthResult> LoginAsync(LoginDTO request, CancellationToken cancellationToken = default);
+    Task LogoutAsync(CancellationToken cancellationToken = default);
+}
+
+public class AuthService : IAuthService
 {
     private readonly HttpClient _httpClient;
+    private readonly ITokenStore _tokenStore;
+    private readonly ApiAuthenticationStateProvider _authenticationStateProvider;
+    private readonly JwtOptions _jwtOptions;
     private readonly ILogger<AuthService> _logger;
-    private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web)
-    {
-        PropertyNameCaseInsensitive = true
-    };
 
-    public AuthService(HttpClient httpClient, ILogger<AuthService> logger)
+    public AuthService(
+        HttpClient httpClient,
+        ITokenStore tokenStore,
+        ApiAuthenticationStateProvider authenticationStateProvider,
+        IOptions<JwtOptions> jwtOptions,
+        ILogger<AuthService> logger)
     {
         _httpClient = httpClient;
+        _tokenStore = tokenStore;
+        _authenticationStateProvider = authenticationStateProvider;
+        _jwtOptions = jwtOptions.Value;
         _logger = logger;
     }
 
-    public async Task<RegisterResponse> RegisterAsync(RegisterRequest request, CancellationToken cancellationToken = default)
+    public async Task<AuthResult> LoginAsync(LoginDTO request, CancellationToken cancellationToken = default)
     {
         try
         {
-            // The API expects [FromForm], try using FormUrlEncodedContent (application/x-www-form-urlencoded)
-            // which is simpler and more compatible than multipart/form-data for simple text fields
-            var formData = new FormUrlEncodedContent(new Dictionary<string, string>
+            var response = await _httpClient.PostAsJsonAsync(_jwtOptions.LoginPath, request, cancellationToken);
+            if (!response.IsSuccessStatusCode)
             {
-                { "RoleName", request.RoleName },
-                { "Name", request.Name },
-                { "Phone", request.Phone },
-                { "Email", request.Email },
-                { "Password", request.Password },
-                { "ConfirmPassword", request.ConfirmPassword }
-            });
-
-            var response = await _httpClient.PostAsync("api/Register", formData, cancellationToken);
-            
-            if (response.IsSuccessStatusCode)
-            {
-                var result = await response.Content.ReadFromJsonAsync<RegisterResult>(SerializerOptions, cancellationToken);
-                return new RegisterResponse
-                {
-                    Success = true,
-                    Message = result?.Message ?? "Đăng ký thành công"
-                };
+                var errorMessage = await ReadErrorAsync(response, cancellationToken);
+                return new AuthResult { Success = false, Error = errorMessage };
             }
-            else
-            {
-                var errorContent = await response.Content.ReadAsStringAsync(cancellationToken);
-                _logger.LogWarning("Registration failed with status {StatusCode}. Response: {ErrorContent}", response.StatusCode, errorContent);
-                
-                // Try to parse different error formats
-                string errorMessage = "Đã xảy ra lỗi khi đăng ký";
-                
-                try
-                {
-                    // Parse the JSON response
-                    using var doc = JsonDocument.Parse(errorContent);
-                    var root = doc.RootElement;
-                    
-                    // ASP.NET Core ModelState validation errors are in the "errors" property
-                    // Format: { "type": "...", "title": "...", "status": 400, "traceId": "...", "errors": { "PropertyName": ["Error1", "Error2"] } }
-                    if (root.TryGetProperty("errors", out var errorsProp) && errorsProp.ValueKind == JsonValueKind.Object)
-                    {
-                        var errorMessages = new List<string>();
-                        foreach (var property in errorsProp.EnumerateObject())
-                        {
-                            if (property.Value.ValueKind == JsonValueKind.Array)
-                            {
-                                foreach (var errorItem in property.Value.EnumerateArray())
-                                {
-                                    if (errorItem.ValueKind == JsonValueKind.String)
-                                    {
-                                        var errorText = errorItem.GetString();
-                                        if (!string.IsNullOrEmpty(errorText))
-                                        {
-                                            errorMessages.Add(errorText);
-                                        }
-                                    }
-                                }
-                            }
-                            else if (property.Value.ValueKind == JsonValueKind.String)
-                            {
-                                var errorText = property.Value.GetString();
-                                if (!string.IsNullOrEmpty(errorText))
-                                {
-                                    errorMessages.Add(errorText);
-                                }
-                            }
-                        }
-                        
-                        if (errorMessages.Any())
-                        {
-                            errorMessage = string.Join("; ", errorMessages);
-                        }
-                    }
-                    // Try to get error or message fields (simple error format)
-                    else if (root.TryGetProperty("error", out var errorProp) && errorProp.ValueKind == JsonValueKind.String)
-                    {
-                        errorMessage = errorProp.GetString() ?? errorMessage;
-                    }
-                    else if (root.TryGetProperty("message", out var messageProp) && messageProp.ValueKind == JsonValueKind.String)
-                    {
-                        errorMessage = messageProp.GetString() ?? errorMessage;
-                    }
-                    // Try direct ModelState format (object with property names as keys and arrays of errors as values)
-                    else if (root.ValueKind == JsonValueKind.Object)
-                    {
-                        var errorMessages = new List<string>();
-                        foreach (var property in root.EnumerateObject())
-                        {
-                            // Skip standard ASP.NET Core error properties
-                            if (property.Name is "type" or "title" or "status" or "traceId")
-                                continue;
-                                
-                            if (property.Value.ValueKind == JsonValueKind.Array)
-                            {
-                                foreach (var errorItem in property.Value.EnumerateArray())
-                                {
-                                    if (errorItem.ValueKind == JsonValueKind.String)
-                                    {
-                                        var errorText = errorItem.GetString();
-                                        if (!string.IsNullOrEmpty(errorText))
-                                        {
-                                            errorMessages.Add(errorText);
-                                        }
-                                    }
-                                }
-                            }
-                            else if (property.Value.ValueKind == JsonValueKind.String)
-                            {
-                                var errorText = property.Value.GetString();
-                                if (!string.IsNullOrEmpty(errorText))
-                                {
-                                    errorMessages.Add(errorText);
-                                }
-                            }
-                        }
-                        
-                        if (errorMessages.Any())
-                        {
-                            errorMessage = string.Join("; ", errorMessages);
-                        }
-                    }
-                }
-                catch (JsonException)
-                {
-                    // If JSON parsing fails, try simple error object
-                    try
-                    {
-                        var errorResult = System.Text.Json.JsonSerializer.Deserialize<RegisterErrorResult>(errorContent, SerializerOptions);
-                        if (errorResult != null)
-                        {
-                            errorMessage = errorResult.Error ?? errorResult.Message ?? errorMessage;
-                        }
-                    }
-                    catch
-                    {
-                        // If all parsing fails, use a portion of the raw content
-                        if (!string.IsNullOrEmpty(errorContent) && errorContent.Length < 500)
-                        {
-                            errorMessage = errorContent;
-                        }
-                    }
-                }
 
-                return new RegisterResponse
+            var loginResponse = await response.Content.ReadFromJsonAsync<LoginApiResponse>(cancellationToken: cancellationToken);
+
+            if (loginResponse?.Success != true || string.IsNullOrWhiteSpace(loginResponse.Token) || loginResponse.User is null)
+            {
+                return new AuthResult
                 {
                     Success = false,
-                    Message = errorMessage
+                    Error = loginResponse?.Message ?? "Đăng nhập thất bại."
                 };
             }
+
+            var tokenModel = new AuthToken
+            {
+                AccessToken = loginResponse.Token,
+                ExpiresAt = ExtractExpiry(loginResponse.Token)
+            };
+
+            await _tokenStore.SaveAsync(tokenModel, loginResponse.User);
+            _authenticationStateProvider.RefreshAuthenticationState();
+
+            return new AuthResult { Success = true };
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Failed to register user.");
-            return new RegisterResponse
+            _logger.LogError(ex, "Login failed");
+            return new AuthResult
             {
                 Success = false,
-                Message = $"Đã xảy ra lỗi: {ex.Message}"
+                Error = $"Không thể đăng nhập: {ex.Message}"
             };
         }
     }
 
-    private class RegisterResult
+    public async Task LogoutAsync(CancellationToken cancellationToken = default)
     {
-        public string Message { get; set; } = string.Empty;
+        try
+        {
+            var user = await _tokenStore.GetUserAsync();
+            var token = await _tokenStore.GetTokenAsync();
+
+            if (user is not null && token is not null)
+            {
+                var logoutDto = new LogoutDTO { UId = user.UId, Token = token.AccessToken };
+                var request = new HttpRequestMessage(HttpMethod.Post, _jwtOptions.LogoutPath)
+                {
+                    Content = JsonContent.Create(logoutDto)
+                };
+                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token.AccessToken);
+                await _httpClient.SendAsync(request, cancellationToken);
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Logout request failed, clearing local state anyway");
+        }
+        finally
+        {
+            await _tokenStore.ClearAsync();
+            _authenticationStateProvider.RefreshAuthenticationState();
+        }
     }
 
-    private class RegisterErrorResult
+    private static DateTimeOffset? ExtractExpiry(string token)
     {
-        public string? Error { get; set; }
-        public string? Message { get; set; }
+        try
+        {
+            var parts = token.Split('.');
+            if (parts.Length < 2)
+            {
+                return null;
+            }
+
+            var payload = parts[1];
+            var jsonBytes = ParseBase64WithoutPadding(payload);
+            var document = JsonDocument.Parse(jsonBytes);
+            if (document.RootElement.TryGetProperty("exp", out var expElement) &&
+                expElement.ValueKind == JsonValueKind.Number &&
+                expElement.TryGetInt64(out var seconds))
+            {
+                return DateTimeOffset.FromUnixTimeSeconds(seconds);
+            }
+        }
+        catch
+        {
+            return null;
+        }
+
+        return null;
+    }
+
+    private static byte[] ParseBase64WithoutPadding(string base64)
+    {
+        var padded = base64.Length switch
+        {
+            var length when length % 4 == 2 => base64 + "==",
+            var length when length % 4 == 3 => base64 + "=",
+            _ => base64
+        };
+        return Convert.FromBase64String(padded.Replace('-', '+').Replace('_', '/'));
+    }
+
+    private static async Task<string> ReadErrorAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var payload = await response.Content.ReadFromJsonAsync<LoginApiResponse>(cancellationToken: cancellationToken);
+            if (!string.IsNullOrWhiteSpace(payload?.Message))
+            {
+                return payload.Message;
+            }
+        }
+        catch
+        {
+            // ignored
+        }
+
+        return $"Máy chủ trả về mã lỗi {(int)response.StatusCode}";
     }
 }
 

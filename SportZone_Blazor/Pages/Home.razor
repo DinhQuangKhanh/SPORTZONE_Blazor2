@@ -1,0 +1,285 @@
+﻿@page "/"
+@inject IDashboardService DashboardService
+@inject NavigationManager Navigation
+@inject AuthenticationStateProvider AuthStateProvider
+@using Microsoft.AspNetCore.Components.Authorization
+
+<PageTitle>SportZone – Đặt sân thể thao</PageTitle>
+
+@if (_isLoading)
+{
+    <LoadingIndicator />
+}
+else if (!string.IsNullOrWhiteSpace(_error))
+{
+    <div class="alert alert-danger d-flex align-items-center gap-3" role="alert">
+        <span class="bi bi-exclamation-triangle-fill fs-4"></span>
+        <div>
+            <strong>Không thể tải dữ liệu:</strong> @_error
+            <button class="btn btn-link p-0 ms-2 text-danger" @onclick="Reload">Thử lại</button>
+        </div>
+    </div>
+}
+else if (_snapshot is not null)
+{
+    <!-- ========== HERO ========== -->
+    <section class="hero animate-in">
+        <div class="row g-4 align-items-center">
+            <div class="col-lg-7">
+                <div class="hero__eyebrow">
+                    <span class="bi bi-lightning-charge-fill"></span>
+                    Nền tảng thể thao số 1 Việt Nam
+                </div>
+
+                <h1 class="hero__title">
+                    <span class="gradient-text">Đặt sân</span> thể thao<br />
+                    nhanh chóng &amp; dễ dàng
+                </h1>
+
+                <p class="hero__subtitle">
+                    Kết nối hàng trăm cơ sở thể thao, đặt sân online 24/7, quản lý cơ sở chuyên nghiệp.
+                </p>
+
+                <div class="hero__actions">
+                    <button class="btn btn-success btn-lg px-4" @onclick="GoToBookings">
+                        <span class="bi bi-calendar-check-fill me-2"></span>Đặt sân ngay
+                    </button>
+                    <a href="/field-list" class="btn btn-outline-success btn-lg px-4">
+                        <span class="bi bi-search me-2"></span>Tìm sân
+                    </a>
+                    @if (_isAdminOrOwner)
+                    {
+                        <button class="btn btn-outline-primary btn-lg px-4" @onclick="GoToManagement">
+                            <span class="bi bi-gear-fill me-2"></span>Quản trị
+                        </button>
+                    }
+                </div>
+            </div>
+
+            <div class="col-lg-5">
+                <div class="booking-wizard">
+                    <div class="d-flex align-items-center gap-2 mb-3">
+                        <span class="bi bi-activity text-success fs-5"></span>
+                        <h5 class="mb-0">Trạng thái hệ thống</h5>
+                    </div>
+                    <ul class="list-unstyled mb-0">
+                        <li class="d-flex justify-content-between align-items-center py-2" style="border-bottom:1px solid rgba(255,255,255,0.06)">
+                            <span style="color:#94a3b8">
+                                <span class="bi bi-building-fill me-2" style="color:#3b82f6"></span>
+                                Cơ sở đã đồng bộ
+                            </span>
+                            <span class="fw-700 gradient-text fs-5">@_snapshot.Metrics.First(x => x.Key == "facilities").PrimaryValue</span>
+                        </li>
+                        <li class="d-flex justify-content-between align-items-center py-2" style="border-bottom:1px solid rgba(255,255,255,0.06)">
+                            <span style="color:#94a3b8">
+                                <span class="bi bi-briefcase-fill me-2" style="color:#8b5cf6"></span>
+                                Dịch vụ khả dụng
+                            </span>
+                            <span class="fw-700 gradient-text fs-5">@_snapshot.Metrics.First(x => x.Key == "services").PrimaryValue</span>
+                        </li>
+                        <li class="d-flex justify-content-between align-items-center py-2">
+                            <span style="color:#94a3b8">
+                                <span class="bi bi-tags-fill me-2" style="color:#f97316"></span>
+                                Loại sân
+                            </span>
+                            <span class="fw-700 gradient-text fs-5">@_snapshot.Metrics.First(x => x.Key == "categories").PrimaryValue</span>
+                        </li>
+                    </ul>
+                    <p class="mb-0 mt-3" style="font-size:0.75rem;color:#475569">
+                        <span class="bi bi-clock me-1"></span>
+                        Cập nhật lúc @_snapshot.GeneratedAt.ToLocalTime().ToString("g")
+                    </p>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ========== STATS GRID ========== -->
+    <section class="stats-grid">
+        @foreach (var metric in _snapshot.Metrics)
+        {
+            <article class="stat-card">
+                <div class="stat-card__icon">
+                    <span class="@metric.Icon"></span>
+                </div>
+                <p class="stat-card__label">@metric.Label</p>
+                <div class="stat-card__value">@metric.PrimaryValue</div>
+                <p class="mb-0" style="font-size:0.82rem;color:#64748b">@metric.SecondaryText</p>
+            </article>
+        }
+    </section>
+
+    <!-- ========== CƠ SỞ NỔI BẬT ========== -->
+    <section class="mb-5">
+        <div class="section-title">
+            <h2>
+                <span class="bi bi-building-fill me-2" style="color:#3b82f6;font-size:1.1rem"></span>
+                Cơ sở nổi bật
+            </h2>
+            <a class="btn btn-outline-success btn-sm" href="/facilities">
+                Xem tất cả <span class="bi bi-arrow-right ms-1"></span>
+            </a>
+        </div>
+        <div class="row g-3">
+            @if (_snapshot.HighlightedFacilities.Count == 0)
+            {
+                <div class="col-12">
+                    <div class="facility-card text-center py-4">
+                        <span class="bi bi-building display-4 d-block mb-2" style="color:#334155"></span>
+                        <p style="color:#64748b;margin:0">Chưa có cơ sở nào trong hệ thống.</p>
+                    </div>
+                </div>
+            }
+            else
+            {
+                foreach (var facility in _snapshot.HighlightedFacilities)
+                {
+                    <div class="col-md-4">
+                        <FacilityCard Facility="facility" OnSelectFacility="NavigateToFacility" />
+                    </div>
+                }
+            }
+        </div>
+    </section>
+
+    <!-- ========== DỊCH VỤ BỔ TRỢ ========== -->
+    <section class="mb-5">
+        <div class="section-title">
+            <h2>
+                <span class="bi bi-briefcase-fill me-2" style="color:#8b5cf6;font-size:1.1rem"></span>
+                Dịch vụ bổ trợ
+            </h2>
+            <a class="btn btn-outline-success btn-sm" href="/services">
+                Xem tất cả <span class="bi bi-arrow-right ms-1"></span>
+            </a>
+        </div>
+        <div class="row g-3">
+            @if (_snapshot.PopularServices.Count == 0)
+            {
+                <div class="col-12">
+                    <div class="service-card text-center py-4">
+                        <span class="bi bi-briefcase display-4 d-block mb-2" style="color:#334155"></span>
+                        <p style="color:#64748b;margin:0">Chưa có dịch vụ nào khả dụng.</p>
+                    </div>
+                </div>
+            }
+            else
+            {
+                foreach (var service in _snapshot.PopularServices)
+                {
+                    <div class="col-md-6 col-lg-3">
+                        <ServiceCard Service="service" />
+                    </div>
+                }
+            }
+        </div>
+    </section>
+
+    <!-- ========== THAO TÁC NHANH ========== -->
+    <section class="mb-5">
+        <div class="section-title">
+            <h2>
+                <span class="bi bi-lightning-charge-fill me-2" style="color:#00e676;font-size:1.1rem"></span>
+                Thao tác nhanh
+            </h2>
+        </div>
+        <div class="row g-3">
+            <div class="col-md-3 col-6">
+                <a href="/bookings" class="quick-action-card text-decoration-none">
+                    <div class="quick-action-card__icon" style="background:rgba(0,230,118,0.12);color:#00e676">
+                        <span class="bi bi-calendar-check-fill fs-2"></span>
+                    </div>
+                    <p class="quick-action-card__title">Đặt sân</p>
+                    <p class="quick-action-card__text">Đặt sân thể thao nhanh chóng</p>
+                    <span class="btn btn-success btn-sm px-3">Đặt ngay</span>
+                </a>
+            </div>
+            <div class="col-md-3 col-6">
+                <a href="/field-list" class="quick-action-card text-decoration-none">
+                    <div class="quick-action-card__icon" style="background:rgba(59,130,246,0.12);color:#3b82f6">
+                        <span class="bi bi-search-heart fs-2"></span>
+                    </div>
+                    <p class="quick-action-card__title">Tìm sân</p>
+                    <p class="quick-action-card__text">Tìm kiếm theo nhu cầu</p>
+                    <span class="btn btn-primary btn-sm px-3">Tìm kiếm</span>
+                </a>
+            </div>
+            <div class="col-md-3 col-6">
+                <AuthorizeView>
+                    <Authorized>
+                        <a href="/payments" class="quick-action-card text-decoration-none">
+                            <div class="quick-action-card__icon" style="background:rgba(6,182,212,0.12);color:#06b6d4">
+                                <span class="bi bi-receipt-cutoff fs-2"></span>
+                            </div>
+                            <p class="quick-action-card__title">Lịch sử</p>
+                            <p class="quick-action-card__text">Xem đặt sân & thanh toán</p>
+                            <span class="btn btn-info btn-sm px-3">Xem lịch sử</span>
+                        </a>
+                    </Authorized>
+                    <NotAuthorized>
+                        <a href="/login" class="quick-action-card text-decoration-none">
+                            <div class="quick-action-card__icon" style="background:rgba(6,182,212,0.12);color:#06b6d4">
+                                <span class="bi bi-person-circle fs-2"></span>
+                            </div>
+                            <p class="quick-action-card__title">Đăng nhập</p>
+                            <p class="quick-action-card__text">Truy cập lịch sử của bạn</p>
+                            <span class="btn btn-outline-info btn-sm px-3">Đăng nhập</span>
+                        </a>
+                    </NotAuthorized>
+                </AuthorizeView>
+            </div>
+            <div class="col-md-3 col-6">
+                <a href="/facilities" class="quick-action-card text-decoration-none">
+                    <div class="quick-action-card__icon" style="background:rgba(255,107,53,0.12);color:#ff6b35">
+                        <span class="bi bi-building-fill fs-2"></span>
+                    </div>
+                    <p class="quick-action-card__title">Cơ sở</p>
+                    <p class="quick-action-card__text">Danh sách cơ sở thể thao</p>
+                    <span class="btn btn-warning btn-sm px-3">Xem cơ sở</span>
+                </a>
+            </div>
+        </div>
+    </section>
+}
+
+@code {
+    private DashboardSnapshot? _snapshot;
+    private bool _isLoading = true;
+    private string? _error;
+    private bool _isAdminOrOwner = false;
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Check role
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        var roleClaim = authState.User.FindFirst(System.Security.Claims.ClaimTypes.Role);
+        var roleValue = roleClaim?.Value;
+        _isAdminOrOwner = roleValue == "2" || roleValue == "3"; // 2=FieldOwner, 3=Admin
+
+        await LoadSnapshotAsync();
+    }
+
+    private async Task LoadSnapshotAsync()
+    {
+        _isLoading = true;
+        _error = null;
+
+        try
+        {
+            _snapshot = await DashboardService.GetSnapshotAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private void Reload() => _ = LoadSnapshotAsync();
+    private void NavigateToFacility(int facilityId) => Navigation.NavigateTo($"/facility/{facilityId}");
+    private void GoToBookings() => Navigation.NavigateTo("/bookings");
+    private void GoToManagement() => Navigation.NavigateTo("/management");
+}

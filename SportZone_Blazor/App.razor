@@ -1,12 +1,61 @@
-<Router AppAssembly="@typeof(App).Assembly">
-    <Found Context="routeData">
-        <RouteView RouteData="@routeData" DefaultLayout="@typeof(MainLayout)" />
-        <FocusOnNavigate RouteData="@routeData" Selector="h1" />
-    </Found>
-    <NotFound>
-        <PageTitle>Not found</PageTitle>
-        <LayoutView Layout="@typeof(MainLayout)">
-            <p role="alert">Sorry, there's nothing at this address.</p>
-        </LayoutView>
-    </NotFound>
-</Router>
+﻿@inject NavigationManager Navigation
+
+<CascadingAuthenticationState>
+    <Router AppAssembly="@typeof(App).Assembly">
+        <Found Context="routeData">
+            <ErrorBoundary>
+                <ChildContent>
+                    <AuthorizeRouteView RouteData="@routeData" DefaultLayout="@typeof(MainLayout)">
+                        <NotAuthorized>
+                            <LayoutView Layout="@typeof(MainLayout)">
+                                <div class="alert alert-warning mt-4">
+                                    <h5>Cần đăng nhập</h5>
+                                    <p>Bạn cần đăng nhập để xem nội dung này.</p>
+                                    <a class="btn btn-success" href="@BuildLoginUrl()">Đăng nhập</a>
+                                </div>
+                            </LayoutView>
+                        </NotAuthorized>
+                        <Authorizing>
+                            <LayoutView Layout="@typeof(MainLayout)">
+                                <LoadingIndicator Message="Đang xác thực..." />
+                            </LayoutView>
+                        </Authorizing>
+                    </AuthorizeRouteView>
+                </ChildContent>
+                <ErrorContent>
+                    <LayoutView Layout="@typeof(MainLayout)">
+                        <div class="alert alert-danger mt-4">
+                            <h5>Sự cố không mong muốn</h5>
+                            <p>Vui lòng thử tải lại trang hoặc quay lại trang chủ.</p>
+                        </div>
+                    </LayoutView>
+                </ErrorContent>
+            </ErrorBoundary>
+            <FocusOnNavigate RouteData="@routeData" Selector="h1" />
+        </Found>
+        <NotFound>
+            <PageTitle>Không tìm thấy trang</PageTitle>
+            <LayoutView Layout="@typeof(MainLayout)">
+                <section class="container py-5">
+                    <h1 class="display-6">Trang bạn tìm không tồn tại</h1>
+                    <p>Chúng tôi không tìm thấy nội dung theo yêu cầu. Vui lòng quay lại trang chủ.</p>
+                    <a class="btn btn-success" href="/">Quay lại trang chủ</a>
+                </section>
+            </LayoutView>
+        </NotFound>
+    </Router>
+</CascadingAuthenticationState>
+
+@code {
+    private string BuildLoginUrl()
+    {
+        var relative = Navigation.ToBaseRelativePath(Navigation.Uri);
+        if (string.IsNullOrWhiteSpace(relative))
+        {
+            return "/login";
+        }
+
+        var encoded = Uri.EscapeDataString("/" + relative);
+        return $"/login?returnUrl={encoded}";
+    }
+}

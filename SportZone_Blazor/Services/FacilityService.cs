@@ -1,88 +1,84 @@
-using System.Net.Http.Json;
-using System.Text.Json;
-using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.Logging;
 using SportZone_Blazor.Models;
 
 namespace SportZone_Blazor.Services;
 
-public sealed class FacilityService : IFacilityService
+public interface IFacilityService
 {
-    private readonly HttpClient _httpClient;
-    private readonly ILogger<FacilityService> _logger;
-    private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web)
-    {
-        PropertyNameCaseInsensitive = true
-    };
+    Task<IReadOnlyList<FacilityDetailModel>> GetFacilitiesAsync(string? searchText = null, CancellationToken cancellationToken = default);
+    Task<FacilityDetailModel?> GetFacilityAsync(int facilityId, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<string>> GetCategoryNamesForFacilityAsync(int facilityId, CancellationToken cancellationToken = default);
+    Task<FacilityAdminModel?> GetFacilityManagementAsync(int facilityId, CancellationToken cancellationToken = default);
+}
 
-    public FacilityService(HttpClient httpClient, ILogger<FacilityService> logger)
-    {
-        _httpClient = httpClient;
-        _logger = logger;
-    }
+public class FacilityService(IApiClient apiClient, ILogger<FacilityService> logger) : IFacilityService
+{
+    private readonly IApiClient _apiClient = apiClient;
+    private readonly ILogger<FacilityService> _logger = logger;
+    private IReadOnlyList<FacilityDetailModel>? _cachedFacilities;
+    private DateTimeOffset _cacheTime;
 
-    public async Task<IReadOnlyList<BookingResponseModel>> GetBookingHistoryAsync(int userId, CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<FacilityDetailModel>> GetFacilitiesAsync(string? searchText = null, CancellationToken cancellationToken = default)
     {
+        if (_cachedFacilities is not null && DateTimeOffset.UtcNow - _cacheTime < TimeSpan.FromMinutes(5) && string.IsNullOrWhiteSpace(searchText))
+        {
+            return _cachedFacilities;
+        }
+
+        var endpoint = "api/Facility/with-details";
+        if (!string.IsNullOrWhiteSpace(searchText))
+        {
+            endpoint += $"?searchText={Uri.EscapeDataString(searchText)}";
+        }
+
         try
         {
-            var response = await _httpClient.GetAsync($"api/Booking/user/{userId}", cancellationToken);
-            if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
+            var facilities = await _apiClient.GetAsync<List<FacilityDetailModel>>(endpoint, cancellationToken) ?? new List<FacilityDetailModel>();
+
+            if (string.IsNullOrWhiteSpace(searchText))
             {
-                return Array.Empty<BookingResponseModel>();
+                _cachedFacilities = facilities;
+                _cacheTime = DateTimeOffset.UtcNow;
             }
-            response.EnsureSuccessStatusCode();
-            var envelope = await response.Content.ReadFromJsonAsync<ApiResponse<List<BookingResponseModel>>>(SerializerOptions, cancellationToken);
-            return (IReadOnlyList<BookingResponseModel>)(envelope?.Data ?? new List<BookingResponseModel>());
+
+            return facilities;
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Failed to fetch booking history for user {UserId}", userId);
-            return Array.Empty<BookingResponseModel>();
+            _logger.LogError(ex, "Unable to load facilities from API");
+            throw;
         }
     }
 
     public async Task<FacilityDetailModel?> GetFacilityAsync(int facilityId, CancellationToken cancellationToken = default)
     {
-        try
+        var cached = _cachedFacilities?.FirstOrDefault(f => f.FacId == facilityId);
+        if (cached is not null)
         {
-            var response = await _httpClient.GetAsync($"api/Facility/{facilityId}", cancellationToken);
-
-            if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
-            {
-                return null;
-            }
-
-            response.EnsureSuccessStatusCode();
-
-            return await response.Content.ReadFromJsonAsync<FacilityDetailModel>(SerializerOptions, cancellationToken);
+            return cached;
         }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Failed to fetch facility {FacilityId}", facilityId);
-            return null;
-        }
+
+        var facilities = await GetFacilitiesAsync(null, cancellationToken);
+        return facilities.FirstOrDefault(f => f.FacId == facilityId);
     }
 
-    public async Task<IReadOnlyList<FacilitySummaryModel>> GetFacilitiesAsync(string? searchTerm = null, CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<string>> GetCategoryNamesForFacilityAsync(int facilityId, CancellationToken cancellationToken = default)
     {
         try
         {
-            var uri = "api/Facility/with-details";
-            if (!string.IsNullOrWhiteSpace(searchTerm))
-            {
-                uri = QueryHelpers.AddQueryString(uri, "searchText", searchTerm);
-            }
-
-            var response = await _httpClient.GetAsync(uri, cancellationToken);
-            response.EnsureSuccessStatusCode();
-
-            var facilities = await response.Content.ReadFromJsonAsync<List<FacilitySummaryModel>>(SerializerOptions, cancellationToken);
-            return (IReadOnlyList<FacilitySummaryModel>)(facilities ?? new List<FacilitySummaryModel>());
+            var result = await _apiClient.GetAsync<List<string>>($"api/Facility/{facilityId}/category-field-names", cancellationToken);
+            return result ?? new List<string>();
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Failed to fetch facilities with search term: {SearchTerm}", searchTerm);
-            throw;
+            _logger.LogWarning(ex, "Failed to fetch category names for facility {FacilityId}", facilityId);
+            return Array.Empty<string>();
         }
     }
+
+    public async Task<FacilityAdminModel?> GetFacilityManagementAsync(int facilityId, CancellationToken cancellationToken = default)
+    {
+        return await _apiClient.GetAsync<FacilityAdminModel>($"api/Facility/{facilityId}", cancellationToken);
+    }
 }
+

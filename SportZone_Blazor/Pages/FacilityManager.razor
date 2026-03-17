@@ -1,184 +1,207 @@
 @page "/facility-manager"
+@attribute [Authorize]
+@inject IFacilityManagementService FacilityManagement
+@inject IToastService Toast
+@inject AuthenticationStateProvider AuthStateProvider
+@inject NavigationManager Navigation
+@using SportZone.Shared.DTOs
 
-@using SportZone_Blazor.Models
-@using System.Globalization
-@using SportZone_Blazor.Services
-@inject IFacilityService FacilityService
-@inject NavigationManager NavigationManager
+<PageTitle>Quản lý cơ sở</PageTitle>
 
-<PageTitle>Quản lý cơ sở - SportZone</PageTitle>
-
-<div class="admin-page facility-manager">
-    <div class="admin-header">
+<section class="mb-4">
+    <div class="d-flex justify-content-between align-items-center">
         <div>
-            <h1>Quản lý cơ sở</h1>
-            <p class="subtitle">Theo dõi, tối ưu và giữ vận hành các cơ sở của bạn trong trạng thái tốt nhất.</p>
+            <h1 class="mb-1">Quản lý cơ sở</h1>
+            <p class="text-secondary">Tạo, sửa, xóa thông tin cơ sở thể thao</p>
         </div>
-        <div class="facility-manager__actions">
-            <button class="btn btn-primary" disabled title="Tính năng đang được phát triển">
-                + Thêm cơ sở
-            </button>
-        </div>
+        <button class="btn btn-success" @onclick="ShowCreateModal">
+            <span class="bi bi-plus-circle me-2"></span>Thêm cơ sở mới
+        </button>
     </div>
+</section>
 
-    <div class="stats-grid facility-manager__stats">
-        <div class="stat-card">
-            <span class="stat-label">Tổng số cơ sở</span>
-            <span class="stat-value">@_facilities.Count</span>
-            <span class="stat-change">Hiển thị @_filteredFacilities.Count cơ sở</span>
-        </div>
-        <div class="stat-card">
-            <span class="stat-label">Đang mở cửa</span>
-            <span class="stat-value">@_facilities.Count(f => IsCurrentlyOpen(f))</span>
-            <span class="stat-change positive">@((_facilities.Count == 0 ? 0 : (int)Math.Round((double)_facilities.Count(f => IsCurrentlyOpen(f)) / Math.Max(_facilities.Count, 1) * 100)))% hoạt động</span>
-        </div>
-        <div class="stat-card">
-            <span class="stat-label">Danh mục sân</span>
-            <span class="stat-value">@_facilities.SelectMany(f => f.CategoryFields).Select(c => c.CategoryFieldId).Distinct().Count()</span>
-            <span class="stat-change">Đa dạng dịch vụ</span>
-        </div>
-        <div class="stat-card">
-            <span class="stat-label">Cập nhật gần nhất</span>
-            <span class="stat-value">@_lastRefreshLabel</span>
-            <span class="stat-change">Theo giờ hệ thống</span>
-        </div>
-    </div>
-
-    <div class="facility-manager__toolbar">
-        <form class="facility-manager__search" @onsubmit="PerformSearchAsync" @onsubmit:preventDefault>
-            <div class="search-input-wrapper">
-                <input @bind="_searchTerm"
-                       @bind:event="oninput"
-                       class="search-input"
-                       type="search"
-                       placeholder="Tìm kiếm theo tên, địa chỉ hoặc mô tả" />
-                @if (!string.IsNullOrWhiteSpace(_searchTerm))
-                {
-                    <button type="button" class="clear-search" @onclick="ClearSearch" title="Xóa từ khóa">
-                        ✕
-                    </button>
-                }
+<div class="card mb-4">
+    <div class="card-body">
+        <div class="row g-3 align-items-end">
+            <div class="col-md-6">
+                <label class="form-label">Tìm kiếm</label>
+                <input class="form-control" @bind="_searchText" placeholder="Nhập tên hoặc địa chỉ..." />
             </div>
-            <button class="btn btn-primary" type="submit">Tìm kiếm</button>
-        </form>
-
-        <label class="toggle-only-open">
-            <input type="checkbox" @bind="_showOnlyOpen" @bind:after="ApplyFilters" />
-            <span>Chỉ hiển thị đang mở</span>
-        </label>
+            <div class="col-md-6 text-end">
+                <button class="btn btn-outline-secondary me-2" @onclick="ClearSearch">Xóa tìm kiếm</button>
+                <button class="btn btn-success" @onclick="LoadFacilitiesAsync">
+                    <span class="bi bi-search me-2"></span>Tìm kiếm
+                </button>
+            </div>
+        </div>
     </div>
-
-    @if (_loading)
-    {
-        <div class="state-card state-card--inline">
-            <div class="spinner"></div>
-            <p>Đang tải danh sách cơ sở...</p>
-        </div>
-    }
-    else if (!string.IsNullOrEmpty(_error))
-    {
-        <div class="state-card state-card--error">
-            <h2>Không thể tải dữ liệu</h2>
-            <p>@_error</p>
-            <button class="btn btn-primary" @onclick="RefreshAsync">Thử lại</button>
-        </div>
-    }
-    else if (_filteredFacilities.Count == 0)
-    {
-        <div class="state-card state-card--inline">
-            <h2>Chưa có cơ sở phù hợp</h2>
-            <p>Hãy thử thay đổi bộ lọc hoặc thêm cơ sở mới khi tính năng sẵn sàng.</p>
-        </div>
-    }
-    else
-    {
-        <div class="facility-grid">
-            @foreach (var facility in _filteredFacilities)
-            {
-                <article class="facility-card">
-                    <div class="facility-card__image">
-                        <img src="@GetPrimaryImage(facility)" alt="Ảnh cơ sở @facility.Name" loading="lazy" />
-                        <span class="facility-card__status @(IsCurrentlyOpen(facility) ? "facility-card__status--open" : "facility-card__status--closed")">
-                            @(IsCurrentlyOpen(facility) ? "Đang mở" : "Đóng cửa")
-                        </span>
-                    </div>
-                    <div class="facility-card__body">
-                        <div class="facility-card__header">
-                            <h3>@facility.Name</h3>
-                            <button class="facility-card__link" @onclick="() => NavigateToFacility(facility.FacilityId)">Xem chi tiết</button>
-                        </div>
-                        <p class="facility-card__address">@facility.Address</p>
-
-                        <div class="facility-card__meta">
-                            <div class="meta-item">
-                                <span class="meta-label">Giờ hoạt động</span>
-                                <span class="meta-value">@GetOperatingHours(facility)</span>
-                            </div>
-                            <div class="meta-item">
-                                <span class="meta-label">Danh mục sân</span>
-                                <span class="meta-value">@facility.CategoryFields.Count</span>
-                            </div>
-                        </div>
-
-                        @if (!string.IsNullOrWhiteSpace(facility.Description))
-                        {
-                            <p class="facility-card__description">@facility.Description</p>
-                        }
-
-                        @if (facility.CategoryFields.Count > 0)
-                        {
-                            <div class="facility-card__tags">
-                                @foreach (var category in facility.CategoryFields.Take(6))
-                                {
-                                    <span class="facility-tag">@category.CategoryFieldName</span>
-                                }
-                                @if (facility.CategoryFields.Count > 6)
-                                {
-                                    <span class="facility-tag facility-tag--more">+@((facility.CategoryFields.Count - 6))</span>
-                                }
-                            </div>
-                        }
-                    </div>
-                </article>
-            }
-        </div>
-    }
 </div>
 
+@if (_isLoading)
+{
+    <LoadingIndicator Message="Đang tải danh sách cơ sở..." />
+}
+else if (!string.IsNullOrWhiteSpace(_error))
+{
+    <div class="alert alert-danger">@_error</div>
+}
+else
+{
+    <DataTable TItem="FacilityDetailDto" Items="_facilities" EmptyMessage="Chưa có cơ sở nào">
+        <HeaderTemplate>
+            <th>Tên cơ sở</th>
+            <th>Địa chỉ</th>
+            <th>Giờ hoạt động</th>
+            <th>Loại sân</th>
+        </HeaderTemplate>
+        <RowTemplate Context="facility">
+            <td>
+                <strong>@facility.Name</strong>
+                <br />
+                <small class="text-muted">ID: @facility.FacId</small>
+            </td>
+            <td>@facility.Address</td>
+            <td>
+                @if (facility.OpenTime.HasValue && facility.CloseTime.HasValue)
+                {
+                    <span>@facility.OpenTime.Value.ToString("HH:mm") - @facility.CloseTime.Value.ToString("HH:mm")</span>
+                }
+                else
+                {
+                    <span class="text-muted">Chưa thiết lập</span>
+                }
+            </td>
+            <td>
+                @if (facility.CategoryFields.Any())
+                {
+                    foreach (var category in facility.CategoryFields)
+                    {
+                        <span class="badge bg-success-subtle text-success-emphasis me-1">@category.CategoryFieldName</span>
+                    }
+                }
+                else
+                {
+                    <span class="text-muted">Chưa có</span>
+                }
+            </td>
+        </RowTemplate>
+        <Actions Context="facility">
+            <button class="btn btn-sm btn-outline-primary me-1" @onclick="() => ShowEditModal(facility)">
+                <span class="bi bi-pencil"></span>
+            </button>
+            <button class="btn btn-sm btn-outline-danger" @onclick="() => ShowDeleteConfirm(facility)">
+                <span class="bi bi-trash"></span>
+            </button>
+        </Actions>
+    </DataTable>
+}
+
+<Modal IsVisible="_showModal" Title="@_modalTitle" Size="ModalSize.Large" OnClose="CloseModal">
+    <ChildContent>
+        <EditForm Model="_formModel" OnValidSubmit="HandleSubmitAsync">
+            <DataAnnotationsValidator />
+            
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <label class="form-label">Tên cơ sở <span class="text-danger">*</span></label>
+                    <InputText @bind-Value="_formModel.Name" class="form-control" placeholder="VD: Sân bóng ABC" />
+                    <ValidationMessage For="@(() => _formModel.Name)" />
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label">Địa chỉ</label>
+                    <InputText @bind-Value="_formModel.Address" class="form-control" placeholder="VD: 123 Đường XYZ, Hà Nội" />
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label">Giờ mở cửa</label>
+                    <InputText @bind-Value="_openTimeString" type="time" class="form-control" />
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label">Giờ đóng cửa</label>
+                    <InputText @bind-Value="_closeTimeString" type="time" class="form-control" />
+                </div>
+                <div class="col-12">
+                    <label class="form-label">Mô tả</label>
+                    <InputTextArea @bind-Value="_formModel.Description" class="form-control" rows="3" />
+                </div>
+                <div class="col-12">
+                    <label class="form-label">Mô tả phụ</label>
+                    <InputTextArea @bind-Value="_formModel.Subdescription" class="form-control" rows="2" />
+                </div>
+            </div>
+
+            <div class="mt-3 d-flex justify-content-end gap-2">
+                <button type="button" class="btn btn-secondary" @onclick="CloseModal">Hủy</button>
+                <button type="submit" class="btn btn-success" disabled="@_isSubmitting">
+                    @(_isSubmitting ? "Đang xử lý..." : (_isEditMode ? "Cập nhật" : "Tạo mới"))
+                </button>
+            </div>
+        </EditForm>
+    </ChildContent>
+</Modal>
+
+<ConfirmDialog IsVisible="_showDeleteConfirm"
+               Title="Xác nhận xóa"
+               Message="@($"Bạn có chắc chắn muốn xóa cơ sở '{_deleteTarget?.Name}'? Thao tác này không thể hoàn tác.")"
+               Type="ConfirmDialogType.Danger"
+               ConfirmText="Xóa"
+               OnConfirm="HandleDeleteAsync"
+               OnCancel="CloseDeleteConfirm" />
+
 @code {
-    private readonly List<FacilitySummaryModel> _facilities = new();
-    private readonly List<FacilitySummaryModel> _filteredFacilities = new();
-    private string _searchTerm = string.Empty;
-    private bool _showOnlyOpen;
-    private bool _loading = true;
+    private IReadOnlyList<FacilityDetailDto> _facilities = Array.Empty<FacilityDetailDto>();
+    private bool _isLoading = true;
     private string? _error;
-    private string _lastRefreshLabel = "Chưa cập nhật";
+    private string? _searchText;
+
+    private bool _showModal;
+    private string _modalTitle = "";
+    private FacilityDto _formModel = new();
+    private bool _isEditMode;
+    private int _editId;
+    private bool _isSubmitting;
+    private string _openTimeString = "";
+    private string _closeTimeString = "";
+    private int _currentUserId;
+
+    private bool _showDeleteConfirm;
+    private FacilityDetailDto? _deleteTarget;
 
     protected override async Task OnInitializedAsync()
     {
-        await RefreshAsync();
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        var roleClaim = authState.User.FindFirst(System.Security.Claims.ClaimTypes.Role);
+        
+        // Customers (RoleId "1") cannot access manager pages
+        if (roleClaim?.Value == "1")
+        {
+            Navigation.NavigateTo("/", forceLoad: true);
+            return;
+        }
+        
+        var userIdClaim = authState.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier);
+        if (userIdClaim is not null && int.TryParse(userIdClaim.Value, out var userId))
+        {
+            _currentUserId = userId;
+        }
+
+        await LoadFacilitiesAsync();
     }
 
-    private async Task PerformSearchAsync()
+    private async Task LoadFacilitiesAsync()
     {
-        await RefreshAsync();
-    }
-
-    private async Task RefreshAsync()
-    {
-        _loading = true;
+        _isLoading = true;
         _error = null;
 
         try
         {
-            var facilities = await FacilityService.GetFacilitiesAsync(string.IsNullOrWhiteSpace(_searchTerm) ? null : _searchTerm);
-
-            _facilities.Clear();
-            _facilities.AddRange(facilities.OrderBy(f => f.Name));
-
-            _lastRefreshLabel = DateTime.Now.ToString("HH:mm:ss");
-
-            ApplyFilters();
+            if (_currentUserId > 0)
+            {
+                _facilities = await FacilityManagement.GetByUserIdAsync(_currentUserId);
+            }
+            else
+            {
+                _facilities = await FacilityManagement.GetAllAsync(_searchText);
+            }
         }
         catch (Exception ex)
         {
@@ -186,100 +209,149 @@
         }
         finally
         {
-            _loading = false;
-            StateHasChanged();
+            _isLoading = false;
         }
     }
 
-    private void ClearSearch()
+    private void ShowCreateModal()
     {
-        _searchTerm = string.Empty;
-        ApplyFilters();
+        _isEditMode = false;
+        _modalTitle = "Thêm cơ sở mới";
+        _formModel = new FacilityDto { UserId = _currentUserId };
+        _openTimeString = "";
+        _closeTimeString = "";
+        _showModal = true;
     }
 
-    private void ApplyFilters()
+    private void ShowEditModal(FacilityDetailDto facility)
     {
-        IEnumerable<FacilitySummaryModel> query = _facilities;
-
-        if (_showOnlyOpen)
+        _isEditMode = true;
+        _editId = facility.FacId;
+        _modalTitle = $"Chỉnh sửa: {facility.Name}";
+        _formModel = new FacilityDto
         {
-            query = query.Where(IsCurrentlyOpen);
-        }
-
-        var result = query.ToList();
-
-        _filteredFacilities.Clear();
-        _filteredFacilities.AddRange(result);
-        StateHasChanged();
+            UserId = facility.UserId,
+            Name = facility.Name ?? "",
+            OpenTime = facility.OpenTime,
+            CloseTime = facility.CloseTime,
+            Address = facility.Address,
+            Description = facility.Description,
+            Subdescription = facility.Subdescription
+        };
+        _openTimeString = facility.OpenTime?.ToString("HH:mm") ?? "";
+        _closeTimeString = facility.CloseTime?.ToString("HH:mm") ?? "";
+        _showModal = true;
     }
 
-    private bool IsCurrentlyOpen(FacilitySummaryModel facility)
+    private void CloseModal()
     {
-        if (!TryParseTime(facility.OpenTime, out var open) || !TryParseTime(facility.CloseTime, out var close))
-        {
-            return false;
-        }
-
-        var now = TimeOnly.FromDateTime(DateTime.Now);
-        if (open <= close)
-        {
-            return now >= open && now <= close;
-        }
-
-        // qua đêm
-        return now >= open || now <= close;
+        _showModal = false;
+        _formModel = new();
     }
 
-    private static bool TryParseTime(string? input, out TimeOnly time)
+    private async Task HandleSubmitAsync()
     {
-        if (!string.IsNullOrWhiteSpace(input))
+        _isSubmitting = true;
+
+        // Parse time strings
+        if (!string.IsNullOrWhiteSpace(_openTimeString) && TimeOnly.TryParse(_openTimeString, out var openTime))
         {
-            if (TimeOnly.TryParse(input, out time))
+            _formModel.OpenTime = openTime;
+        }
+
+        if (!string.IsNullOrWhiteSpace(_closeTimeString) && TimeOnly.TryParse(_closeTimeString, out var closeTime))
+        {
+            _formModel.CloseTime = closeTime;
+        }
+
+        try
+        {
+            CrudServiceResponse<FacilityDto> result;
+
+            if (_isEditMode)
             {
-                return true;
+                var updateDto = new FacilityUpdateDto
+                {
+                    UserId = _formModel.UserId,
+                    Name = _formModel.Name,
+                    OpenTime = _formModel.OpenTime,
+                    CloseTime = _formModel.CloseTime,
+                    Address = _formModel.Address,
+                    Description = _formModel.Description,
+                    Subdescription = _formModel.Subdescription
+                };
+                result = await FacilityManagement.UpdateAsync(_editId, updateDto);
+            }
+            else
+            {
+                result = await FacilityManagement.CreateAsync(_formModel);
             }
 
-            if (TimeOnly.TryParseExact(input, "HH:mm:ss", CultureInfo.InvariantCulture, DateTimeStyles.None, out time))
+            if (result.Success)
             {
-                return true;
+                Toast.ShowSuccess(result.Message ?? (_isEditMode ? "Cập nhật thành công" : "Tạo mới thành công"));
+                CloseModal();
+                await LoadFacilitiesAsync();
+            }
+            else
+            {
+                Toast.ShowError(result.Message ?? "Thao tác thất bại");
             }
         }
-
-        time = default;
-        return false;
-    }
-
-    private static string GetOperatingHours(FacilitySummaryModel facility)
-    {
-        var open = TryFormatTime(facility.OpenTime);
-        var close = TryFormatTime(facility.CloseTime);
-        return string.IsNullOrEmpty(open) || string.IsNullOrEmpty(close) ? "Đang cập nhật" : $"{open} - {close}";
-    }
-
-    private static string TryFormatTime(string? input)
-    {
-        if (TryParseTime(input, out var time))
+        catch (Exception ex)
         {
-            return time.ToString("HH:mm");
+            Toast.ShowError($"Lỗi: {ex.Message}");
         }
-        return string.Empty;
-    }
-
-    private static string GetPrimaryImage(FacilitySummaryModel facility)
-    {
-        var imageUrl = facility.ImageUrls.FirstOrDefault();
-        if (string.IsNullOrWhiteSpace(imageUrl))
+        finally
         {
-            return "https://images.unsplash.com/photo-1517927033932-b3d18e61fb3a?auto=format&fit=crop&w=900&q=60";
+            _isSubmitting = false;
         }
-
-        return imageUrl.StartsWith("http", StringComparison.OrdinalIgnoreCase)
-            ? imageUrl
-            : $"https://localhost:7057{(imageUrl.StartsWith('/') ? imageUrl : "/" + imageUrl)}";
     }
 
-    private void NavigateToFacility(int facilityId)
+    private void ShowDeleteConfirm(FacilityDetailDto facility)
     {
-        NavigationManager.NavigateTo($"/facility/{facilityId}");
+        _deleteTarget = facility;
+        _showDeleteConfirm = true;
+    }
+
+    private void CloseDeleteConfirm()
+    {
+        _showDeleteConfirm = false;
+        _deleteTarget = null;
+    }
+
+    private async Task HandleDeleteAsync()
+    {
+        if (_deleteTarget is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var result = await FacilityManagement.DeleteAsync(_deleteTarget.FacId);
+            
+            if (result.Success)
+            {
+                Toast.ShowSuccess(result.Message ?? "Xóa cơ sở thành công");
+                CloseDeleteConfirm();
+                await LoadFacilitiesAsync();
+            }
+            else
+            {
+                Toast.ShowError(result.Message ?? "Không thể xóa cơ sở");
+            }
+        }
+        catch (Exception ex)
+        {
+            Toast.ShowError($"Lỗi: {ex.Message}");
+        }
+    }
+
+    private async Task ClearSearch()
+    {
+        _searchText = null;
+        await LoadFacilitiesAsync();
     }
 }
+

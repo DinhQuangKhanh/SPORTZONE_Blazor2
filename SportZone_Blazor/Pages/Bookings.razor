@@ -1,0 +1,675 @@
+@page "/bookings"
+@inject IFacilityService FacilityService
+@inject IFieldService FieldService
+@inject IFieldBookingScheduleService ScheduleService
+@inject IPaymentService PaymentService
+@inject IToastService Toast
+@inject NavigationManager Navigation
+@inject AuthenticationStateProvider AuthStateProvider
+@inject ITokenStore TokenStore
+@using SportZone.Shared.DTOs
+
+<PageTitle>Đặt sân SportZone</PageTitle>
+
+<section class="mb-4">
+    <h1>Đặt lịch sân</h1>
+    <p class="text-secondary">Chọn sân, thời gian và hoàn tất đặt sân chỉ trong vài bước</p>
+</section>
+
+@if (_isLoading)
+{
+    <LoadingIndicator Message="Đang tải dữ liệu..." />
+}
+else if (!string.IsNullOrWhiteSpace(_error))
+{
+    <div class="alert alert-danger">@_error</div>
+}
+else
+{
+    <div class="row g-4">
+        <!-- Main Content -->
+        <div class="col-lg-8">
+            <!-- Facility Selection -->
+            <div class="card mb-4">
+                <div class="card-header bg-success text-white">
+                    <h5 class="mb-0">Chọn cơ sở</h5>
+                </div>
+                <div class="card-body">
+                    <div class="mb-3">
+                        <label class="form-label">Cơ sở <span class="text-danger">*</span></label>
+                        <InputSelect @bind-Value="_selectedFacilityId" @bind-Value:after="OnFacilityChanged" class="form-select" TValue="int?">
+                            <option value="">-- Chọn cơ sở --</option>
+                            @foreach (var facility in _facilities)
+                            {
+                                <option value="@facility.FacId">@facility.Name</option>
+                            }
+                        </InputSelect>
+                    </div>
+
+                    @if (_selectedFacility != null)
+                    {
+                        <div class="bg-light p-3 rounded">
+                            <h6 class="mb-2">@_selectedFacility.Name</h6>
+                            <p class="text-muted small mb-1">
+                                <span class="bi bi-geo-alt"></span> @_selectedFacility.Address
+                            </p>
+                            @if (!string.IsNullOrWhiteSpace(_selectedFacility.Description))
+                            {
+                                <p class="text-muted small mb-0">@_selectedFacility.Description</p>
+                            }
+                        </div>
+                    }
+                </div>
+            </div>
+
+            <!-- Date Selection -->
+            <div class="card mb-4">
+                <div class="card-header bg-primary text-white">
+                    <h5 class="mb-0">Chọn ngày</h5>
+                </div>
+                <div class="card-body">
+                    <div class="mb-3">
+                        <label class="form-label">Ngày đặt sân <span class="text-danger">*</span></label>
+                        <InputDate @bind-Value="_selectedDate" @bind-Value:after="OnDateChanged" class="form-control" Min="@DateOnly.FromDateTime(DateTime.Today)" />
+                    </div>
+                    <p class="text-muted small mb-0">
+                        <span class="bi bi-calendar-check"></span> 
+                        @_selectedDate.ToString("dddd, dd/MM/yyyy", new System.Globalization.CultureInfo("vi-VN"))
+                    </p>
+                </div>
+            </div>
+
+            <!-- Fields and Time Slots -->
+            @if (_selectedFacilityId.HasValue && _fields.Any())
+            {
+                <div class="card mb-4">
+                    <div class="card-header bg-info text-white">
+                        <h5 class="mb-0">Chọn sân và khung giờ</h5>
+                    </div>
+                    <div class="card-body">
+                        @foreach (var field in _fields)
+                        {
+                            var fieldSlots = _availableSlots.Where(s => s.FieldId == field.FieldId).OrderBy(s => s.StartTime).ToList();
+                            var timeSlots = GenerateTimeSlots(fieldSlots);
+
+                            <div class="mb-4 pb-4 border-bottom">
+                                <h6 class="mb-3">
+                                    <strong>@field.FieldName</strong>
+                                    @if (!string.IsNullOrWhiteSpace(field.CategoryName))
+                                    {
+                                        <span class="badge bg-success ms-2">@field.CategoryName</span>
+                                    }
+                                </h6>
+
+                                @if (fieldSlots.Any())
+                                {
+                                    <div class="table-responsive">
+                                        <table class="table table-sm table-bordered">
+                                            <thead>
+                                                <tr>
+                                                    <th style="width: 120px;">Khung giờ</th>
+                                                    <th>Trạng thái</th>
+                                                    <th class="text-end">Giá</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                @foreach (var timeSlot in timeSlots)
+                                                {
+                                                    var slot = fieldSlots.FirstOrDefault(s => 
+                                                        s.StartTime?.ToString("HH:mm") == timeSlot);
+                                                    var isSelected = _selectedSlots.Any(s => s.ScheduleId == slot?.ScheduleId);
+                                                    var isAvailable = slot != null && slot.Status == "Available" && !IsPastSlot(slot);
+                                                    var isBooked = slot != null && slot.Status == "Booked";
+                                                    var isBlocked = slot != null && slot.Status == "Blocked";
+
+                                                    <tr>
+                                                        <td class="align-middle">
+                                                            <strong>@timeSlot</strong>
+                                                        </td>
+                                                        <td class="align-middle">
+                                                            @if (slot == null)
+                                                            {
+                                                                <span class="badge bg-secondary">Không có lịch</span>
+                                                            }
+                                                            else if (isSelected)
+                                                            {
+                                                                <span class="badge bg-primary">Đã chọn</span>
+                                                            }
+                                                            else if (isBooked)
+                                                            {
+                                                                <span class="badge bg-danger">Đã đặt</span>
+                                                            }
+                                                            else if (isBlocked)
+                                                            {
+                                                                <span class="badge bg-dark">Bị chặn</span>
+                                                            }
+                                                            else if (IsPastSlot(slot))
+                                                            {
+                                                                <span class="badge bg-secondary">Đã qua</span>
+                                                            }
+                                                            else
+                                                            {
+                                                                <span class="badge bg-success">Có sẵn</span>
+                                                            }
+                                                        </td>
+                                                        <td class="text-end align-middle">
+                                                            @if (slot != null && slot.Price.HasValue)
+                                                            {
+                                                                <span class="text-success fw-bold">@(slot.Price.Value.ToString("N0")) VND</span>
+                                                            }
+                                                            else
+                                                            {
+                                                                <span class="text-muted">-</span>
+                                                            }
+                                                        </td>
+                                                        <td class="text-center align-middle" style="width: 100px;">
+                                                            @if (isAvailable)
+                                                            {
+                                                                <button class="btn btn-sm @(isSelected ? "btn-primary" : "btn-outline-success")" 
+                                                                        @onclick="() => ToggleSlot(slot!)">
+                                                                    @(isSelected ? "Bỏ chọn" : "Chọn")
+                                                                </button>
+                                                            }
+                                                            else if (isSelected)
+                                                            {
+                                                                <button class="btn btn-sm btn-primary" @onclick="() => ToggleSlot(slot!)">
+                                                                    Bỏ chọn
+                                                                </button>
+                                                            }
+                                                        </td>
+                                                    </tr>
+                                                }
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                }
+                                else
+                                {
+                                    <p class="text-muted">Chưa có lịch cho sân này vào ngày đã chọn.</p>
+                                }
+                            </div>
+                        }
+
+                        @if (!_fields.Any())
+                        {
+                            <p class="text-muted">Cơ sở này chưa có sân nào.</p>
+                        }
+                    </div>
+                </div>
+            }
+            else if (_selectedFacilityId.HasValue)
+            {
+                <div class="alert alert-info">
+                    <span class="bi bi-info-circle me-2"></span>
+                    Đang tải danh sách sân...
+                </div>
+            }
+        </div>
+
+        <!-- Sidebar -->
+        <div class="col-lg-4">
+            <!-- Guest Info Form -->
+            <div class="card mb-4">
+                <div class="card-header bg-warning text-dark">
+                    <h5 class="mb-0">
+                        <span class="bi bi-person me-2"></span>Thông tin liên hệ
+                    </h5>
+                </div>
+                <div class="card-body">
+                    <div>
+                        <div class="mb-3">
+                            <label class="form-label">Họ tên <span class="text-danger">*</span></label>
+                            <InputText @bind-Value="_guestInfo.GuestName" class="form-control" />
+                            @if (string.IsNullOrWhiteSpace(_guestInfo.GuestName) && _showValidationErrors)
+                            {
+                                <div class="text-danger small mt-1">Vui lòng nhập họ tên</div>
+                            }
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label">Số điện thoại <span class="text-danger">*</span></label>
+                            <InputText @bind-Value="_guestInfo.GuestPhone" class="form-control" placeholder="0901234567" />
+                            @if (!string.IsNullOrWhiteSpace(_phoneError))
+                            {
+                                <div class="text-danger small mt-1">@_phoneError</div>
+                            }
+                            else if (string.IsNullOrWhiteSpace(_guestInfo.GuestPhone) && _showValidationErrors)
+                            {
+                                <div class="text-danger small mt-1">Vui lòng nhập số điện thoại</div>
+                            }
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label">Ghi chú</label>
+                            <InputTextArea @bind-Value="_guestInfo.Notes" class="form-control" rows="3" />
+                        </div>
+
+                        <!-- Payment Method Selection -->
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold">Phương thức thanh toán <span class="text-danger">*</span></label>
+                            <div class="d-flex flex-column gap-2">
+                                <div class="payment-method-card @(_paymentMethod == "vnpay" ? "selected" : "")"
+                                     @onclick='() => _paymentMethod = "vnpay"'>
+                                    <div class="payment-method-card__radio">
+                                        <span class="bi @(_paymentMethod == "vnpay" ? "bi-record-circle-fill" : "bi-circle")"></span>
+                                    </div>
+                                    <div class="payment-method-card__icon" style="background:rgba(0,150,255,0.12);color:#3b82f6">
+                                        <span class="bi bi-credit-card-2-front-fill"></span>
+                                    </div>
+                                    <div>
+                                        <div class="payment-method-card__title">Thanh toán VNPay</div>
+                                        <div class="payment-method-card__desc">Đặt cọc 50% qua cổng thanh toán trực tuyến</div>
+                                    </div>
+                                </div>
+
+                                <div class="payment-method-card @(_paymentMethod == "cash" ? "selected" : "")"
+                                     @onclick='() => _paymentMethod = "cash"'>
+                                    <div class="payment-method-card__radio">
+                                        <span class="bi @(_paymentMethod == "cash" ? "bi-record-circle-fill" : "bi-circle")"></span>
+                                    </div>
+                                    <div class="payment-method-card__icon" style="background:rgba(0,230,118,0.12);color:#00e676">
+                                        <span class="bi bi-cash-stack"></span>
+                                    </div>
+                                    <div>
+                                        <div class="payment-method-card__title">Tiền mặt khi đến sân</div>
+                                        <div class="payment-method-card__desc">Thanh toán trực tiếp 100% khi đến cơ sở</div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <button type="button" class="btn btn-success w-100" disabled="@(_isSubmitting || _selectedSlots.Count == 0)" @onclick="HandleSubmitBooking">
+                            @if (_isSubmitting)
+                            {
+                                <span class="spinner-border spinner-border-sm me-2"></span>
+                                <span>Đang xử lý...</span>
+                            }
+                            else if (_paymentMethod == "cash")
+                            {
+                                <span class="bi bi-cash-stack me-2"></span>
+                                <span>Xác nhận đặt sân – Trả tiền mặt</span>
+                            }
+                            else
+                            {
+                                <span class="bi bi-credit-card me-2"></span>
+                                <span>Đặt sân và thanh toán VNPay</span>
+                            }
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Booking Summary -->
+            @if (_selectedSlots.Any())
+            {
+                <div class="card">
+                    <div class="card-header bg-success text-white">
+                        <h5 class="mb-0">
+                            <span class="bi bi-receipt me-2"></span>Tóm tắt đặt sân
+                        </h5>
+                    </div>
+                    <div class="card-body">
+                        <div class="mb-3">
+                            <strong>Sân:</strong> @(_selectedSlots.FirstOrDefault()?.FieldName ?? "N/A")
+                        </div>
+                        <div class="mb-3">
+                            <strong>Ngày:</strong> @_selectedDate.ToString("dd/MM/yyyy")
+                        </div>
+                        <div class="mb-3">
+                            <strong>Khung giờ:</strong>
+                            <ul class="list-unstyled mt-1">
+                                @foreach (var slot in _selectedSlots.OrderBy(s => s.StartTime))
+                                {
+                                    <li class="small">
+                                        @slot.StartTime?.ToString("HH:mm") - @slot.EndTime?.ToString("HH:mm")
+                                    </li>
+                                }
+                            </ul>
+                        </div>
+                        <div class="mb-3">
+                            <strong>Thời lượng:</strong> @CalculateDuration(_selectedSlots)
+                        </div>
+                        <div class="border-top pt-3">
+                            <div class="d-flex justify-content-between mb-2">
+                                <span>Giá sân:</span>
+                                <strong>@(_totalPrice.ToString("N0")) VND</strong>
+                            </div>
+                            <div class="d-flex justify-content-between">
+                                <strong>Tổng cộng:</strong>
+                                <strong class="text-success fs-5">@(_totalPrice.ToString("N0")) VND</strong>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            }
+            else
+            {
+                <div class="card">
+                    <div class="card-body text-center text-muted">
+                        <span class="bi bi-calendar-x display-4 d-block mb-2"></span>
+                        <p>Chưa chọn khung giờ nào</p>
+                        <p class="small">Vui lòng chọn ít nhất một khung giờ để tiếp tục</p>
+                    </div>
+                </div>
+            }
+        </div>
+    </div>
+}
+
+@code {
+    private IReadOnlyList<FacilityDetailModel> _facilities = Array.Empty<FacilityDetailModel>();
+    private IReadOnlyList<FieldResponseDTO> _fields = Array.Empty<FieldResponseDTO>();
+    private IReadOnlyList<FieldScheduleDTO> _availableSlots = Array.Empty<FieldScheduleDTO>();
+    private List<FieldScheduleDTO> _selectedSlots = new();
+    private FacilityDetailModel? _selectedFacility;
+    private int? _selectedFacilityId;
+    private DateOnly _selectedDate = DateOnly.FromDateTime(DateTime.Today);
+    private bool _isLoading = true;
+    private string? _error;
+    private bool _isSubmitting;
+    private string? _phoneError;
+    private bool _showValidationErrors;
+    private string _paymentMethod = "vnpay"; // "vnpay" | "cash"
+
+    private BookingCreateDTO _guestInfo = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Check for query parameters
+        var uri = Navigation.ToAbsoluteUri(Navigation.Uri);
+        if (uri.Query != null && uri.Query.Length > 1)
+        {
+            var queryString = uri.Query.Substring(1); // Remove '?'
+            var queryParams = queryString.Split('&')
+                .Select(p => p.Split('='))
+                .Where(p => p.Length == 2)
+                .ToDictionary(p => Uri.UnescapeDataString(p[0]), p => Uri.UnescapeDataString(p[1]));
+            
+            if (queryParams.TryGetValue("facId", out var facIdStr) && int.TryParse(facIdStr, out var facId))
+            {
+                _selectedFacilityId = facId;
+            }
+            
+            if (queryParams.TryGetValue("fieldId", out var fieldIdStr) && int.TryParse(fieldIdStr, out var fieldId))
+            {
+                // Field ID can be used later to pre-select a field
+            }
+        }
+
+        await LoadFacilitiesAsync();
+        
+        if (_selectedFacilityId.HasValue)
+        {
+            await LoadFieldsAsync();
+            await LoadSchedulesAsync();
+        }
+
+        // Load user info if logged in
+        await LoadUserInfoAsync();
+
+        _isLoading = false;
+    }
+
+    private async Task LoadFacilitiesAsync()
+    {
+        try
+        {
+            _facilities = await FacilityService.GetFacilitiesAsync();
+            
+            if (_selectedFacilityId.HasValue)
+            {
+                _selectedFacility = _facilities.FirstOrDefault(f => f.FacId == _selectedFacilityId.Value);
+            }
+        }
+        catch (Exception ex)
+        {
+            _error = $"Lỗi khi tải danh sách cơ sở: {ex.Message}";
+        }
+    }
+
+    private async Task LoadFieldsAsync()
+    {
+        if (!_selectedFacilityId.HasValue)
+            return;
+
+        try
+        {
+            _fields = await FieldService.GetFieldsByFacilityIdAsync(_selectedFacilityId.Value);
+        }
+        catch (Exception ex)
+        {
+            _error = $"Lỗi khi tải danh sách sân: {ex.Message}";
+        }
+    }
+
+    private async Task LoadSchedulesAsync()
+    {
+        if (!_selectedFacilityId.HasValue)
+            return;
+
+        try
+        {
+            _availableSlots = await ScheduleService.GetSchedulesByFacilityAndDateAsync(_selectedFacilityId.Value, _selectedDate);
+        }
+        catch (Exception ex)
+        {
+            _error = $"Lỗi khi tải lịch đặt sân: {ex.Message}";
+        }
+    }
+
+    private async Task LoadUserInfoAsync()
+    {
+        try
+        {
+            var user = await TokenStore.GetUserAsync();
+            if (user != null)
+            {
+                _guestInfo.GuestName = user.Name ?? "";
+                _guestInfo.GuestPhone = user.Phone ?? "";
+                _guestInfo.UserId = user.UId;
+            }
+        }
+        catch (Exception ex)
+        {
+            // Silent fail - user can enter manually
+            Console.WriteLine($"Could not load user info: {ex.Message}");
+        }
+    }
+
+    private async Task OnFacilityChanged()
+    {
+        _selectedSlots.Clear();
+        _selectedFacility = _facilities.FirstOrDefault(f => f.FacId == _selectedFacilityId);
+        
+        if (_selectedFacilityId.HasValue)
+        {
+            await LoadFieldsAsync();
+            await LoadSchedulesAsync();
+        }
+        else
+        {
+            _fields = Array.Empty<FieldResponseDTO>();
+            _availableSlots = Array.Empty<FieldScheduleDTO>();
+        }
+    }
+
+    private async Task OnDateChanged()
+    {
+        _selectedSlots.Clear();
+        if (_selectedFacilityId.HasValue)
+        {
+            await LoadSchedulesAsync();
+        }
+    }
+
+    private void ToggleSlot(FieldScheduleDTO slot)
+    {
+        // Ensure all selected slots are from the same field
+        if (_selectedSlots.Any() && _selectedSlots[0].FieldId != slot.FieldId)
+        {
+            Toast.ShowWarning("Bạn chỉ có thể đặt lịch cho một sân tại một thời điểm. Vui lòng bỏ chọn các khung giờ ở sân khác trước.");
+            return;
+        }
+
+        var existing = _selectedSlots.FirstOrDefault(s => s.ScheduleId == slot.ScheduleId);
+        if (existing != null)
+        {
+            _selectedSlots.Remove(existing);
+        }
+        else
+        {
+            _selectedSlots.Add(slot);
+        }
+    }
+
+    private bool IsPastSlot(FieldScheduleDTO slot)
+    {
+        if (slot.Date == null || slot.StartTime == null)
+            return false;
+
+        var slotDateTime = slot.Date.Value.ToDateTime(slot.StartTime.Value);
+        return slotDateTime < DateTime.Now;
+    }
+
+    private List<string> GenerateTimeSlots(List<FieldScheduleDTO> fieldSlots)
+    {
+        var slots = new HashSet<string>();
+        
+        foreach (var slot in fieldSlots)
+        {
+            if (slot.StartTime.HasValue)
+            {
+                slots.Add(slot.StartTime.Value.ToString("HH:mm"));
+            }
+        }
+
+        return slots.OrderBy(s => s).ToList();
+    }
+
+    private string CalculateDuration(List<FieldScheduleDTO> slots)
+    {
+        if (slots.Count == 0)
+            return "0 phút";
+
+        int totalMinutes = 0;
+        foreach (var slot in slots)
+        {
+            if (slot.StartTime.HasValue && slot.EndTime.HasValue)
+            {
+                var start = slot.StartTime.Value;
+                var end = slot.EndTime.Value;
+                totalMinutes += (end.Hour * 60 + end.Minute) - (start.Hour * 60 + start.Minute);
+            }
+        }
+
+        var hours = totalMinutes / 60;
+        var minutes = totalMinutes % 60;
+
+        if (hours == 0)
+            return $"{minutes} phút";
+        if (minutes == 0)
+            return $"{hours} giờ";
+        return $"{hours} giờ {minutes} phút";
+    }
+
+    private decimal _totalPrice => _selectedSlots.Sum(s => s.Price ?? 0);
+
+    private bool ValidatePhoneNumber(string phone)
+    {
+        if (string.IsNullOrWhiteSpace(phone))
+            return false;
+        
+        // Vietnamese phone number: 10 digits, starts with 0
+        return phone.Length == 10 && phone.StartsWith("0") && phone.All(char.IsDigit);
+    }
+
+    private async Task HandleSubmitBooking()
+    {
+        Console.WriteLine("HandleSubmitBooking called");
+        Console.WriteLine($"Selected slots count: {_selectedSlots.Count}");
+        Console.WriteLine($"Guest name: {_guestInfo.GuestName}");
+        Console.WriteLine($"Guest phone: {_guestInfo.GuestPhone}");
+
+        _showValidationErrors = true;
+        StateHasChanged();
+
+        if (_selectedSlots.Count == 0)
+        {
+            Toast.ShowError("Vui lòng chọn ít nhất một khung giờ.");
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(_guestInfo.GuestName))
+        {
+            Toast.ShowError("Vui lòng nhập họ tên.");
+            return;
+        }
+
+        if (!ValidatePhoneNumber(_guestInfo.GuestPhone ?? ""))
+        {
+            _phoneError = "Số điện thoại phải có đúng 10 số và bắt đầu bằng số 0.";
+            StateHasChanged();
+            return;
+        }
+
+        _phoneError = null;
+        _isSubmitting = true;
+        StateHasChanged();
+
+        try
+        {
+            var bookingData = new BookingCreateDTO
+            {
+                UserId = _guestInfo.UserId,
+                Title = $"Đặt sân {_selectedSlots.First().FieldName}",
+                SelectedSlotIds = _selectedSlots.Select(s => s.ScheduleId).ToList(),
+                FieldId = _selectedSlots.First().FieldId,
+                FacilityId = _selectedFacilityId,
+                GuestName = _guestInfo.GuestName,
+                GuestPhone = _guestInfo.GuestPhone,
+                Notes = _guestInfo.Notes,
+                ServiceIds = null,
+                DiscountId = null,
+                PaymentMethod = _paymentMethod
+            };
+
+            if (_paymentMethod == "cash")
+            {
+                // Thanh toán tiền mặt
+                var cashResult = await PaymentService.BookCashAsync(bookingData);
+                if (cashResult.Success)
+                {
+                    Toast.ShowSuccess("Đặt sân thành công! Vui lòng thanh toán tiền mặt khi đến sân.");
+                    Navigation.NavigateTo($"/payment-success?bookingId={cashResult.BookingId}&method=cash", forceLoad: true);
+                }
+                else
+                {
+                    Toast.ShowError(cashResult.Message ?? "Không thể đặt sân. Vui lòng thử lại.");
+                }
+            }
+            else
+            {
+                // Thanh toán VNPay
+                var paymentResult = await PaymentService.CalculateAndPayAsync(bookingData);
+                if (paymentResult.Success && !string.IsNullOrWhiteSpace(paymentResult.PaymentUrl))
+                {
+                    Toast.ShowSuccess("Đang chuyển hướng đến trang thanh toán...");
+                    Navigation.NavigateTo(paymentResult.PaymentUrl, forceLoad: true);
+                }
+                else
+                {
+                    Toast.ShowError(paymentResult.Message ?? "Không thể tạo đơn đặt sân. Vui lòng thử lại.");
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Toast.ShowError($"Lỗi: {ex.Message}");
+        }
+        finally
+        {
+            _isSubmitting = false;
+            StateHasChanged();
+        }
+    }
+}

@@ -1,0 +1,390 @@
+@page "/discount-manager"
+@attribute [Authorize]
+@inject IDiscountManagementService DiscountManagement
+@inject IFacilityManagementService FacilityManagement
+@inject IToastService Toast
+@inject AuthenticationStateProvider AuthStateProvider
+@inject NavigationManager Navigation
+@using SportZone.Shared.DTOs
+
+<PageTitle>Quản lý khuyến mãi</PageTitle>
+
+<section class="mb-4">
+    <div class="d-flex justify-content-between align-items-center">
+        <div>
+            <h1 class="mb-1">Quản lý khuyến mãi</h1>
+            <p class="text-secondary">Quản lý các chương trình giảm giá cho cơ sở</p>
+        </div>
+        <button class="btn btn-success" @onclick="ShowCreateModal">
+            <span class="bi bi-plus-circle me-2"></span>Thêm khuyến mãi mới
+        </button>
+    </div>
+</section>
+
+@if (_isLoading)
+{
+    <LoadingIndicator Message="Đang tải khuyến mãi..." />
+}
+else if (!string.IsNullOrWhiteSpace(_error))
+{
+    <div class="alert alert-danger">@_error</div>
+}
+else
+{
+    <div class="row g-3 mb-3">
+        <div class="col-md-4">
+            <label class="form-label">Lọc theo cơ sở</label>
+            <InputSelect @bind-Value="_selectedFacilityId" class="form-select" TValue="int?" @onchange="LoadDiscountsAsync">
+                <option value="">-- Tất cả cơ sở --</option>
+                @foreach (var fac in _facilities)
+                {
+                    <option value="@fac.FacId">@fac.Name</option>
+                }
+            </InputSelect>
+        </div>
+        <div class="col-md-4">
+            <label class="form-label">Trạng thái</label>
+            <InputSelect @bind-Value="_showActiveOnly" class="form-select" TValue="bool" @onchange="LoadDiscountsAsync">
+                <option value="false">Tất cả</option>
+                <option value="true">Chỉ khuyến mãi đang hoạt động</option>
+            </InputSelect>
+        </div>
+    </div>
+
+    <DataTable TItem="DiscountDTO" Items="_discounts" EmptyMessage="Chưa có khuyến mãi nào">
+        <HeaderTemplate>
+            <th>Cơ sở</th>
+            <th>Phần trăm giảm</th>
+            <th>Ngày bắt đầu</th>
+            <th>Ngày kết thúc</th>
+            <th>Số lượng</th>
+            <th>Trạng thái</th>
+        </HeaderTemplate>
+        <RowTemplate Context="discount">
+            <td>
+                @{
+                    var facility = _facilities.FirstOrDefault(f => f.FacId == discount.FacId);
+                }
+                <strong>@(facility?.Name ?? $"Cơ sở #{discount.FacId}")</strong>
+            </td>
+            <td>
+                <span class="badge bg-danger-subtle text-danger-emphasis">@(discount.DiscountPercentage?.ToString("N1") ?? "0")%</span>
+            </td>
+            <td>@(discount.StartDate?.ToString("dd/MM/yyyy") ?? "N/A")</td>
+            <td>@(discount.EndDate?.ToString("dd/MM/yyyy") ?? "N/A")</td>
+            <td>@(discount.Quantity?.ToString() ?? "Không giới hạn")</td>
+            <td>
+                @{
+                    var isActive = discount.IsActive == true || (discount.StartDate.HasValue && discount.EndDate.HasValue && 
+                        DateOnly.FromDateTime(DateTime.Today) >= discount.StartDate.Value && 
+                        DateOnly.FromDateTime(DateTime.Today) <= discount.EndDate.Value);
+                }
+                @if (isActive)
+                {
+                    <span class="badge bg-success-subtle text-success-emphasis">Đang hoạt động</span>
+                }
+                else
+                {
+                    <span class="badge bg-secondary-subtle text-secondary-emphasis">Tạm dừng</span>
+                }
+            </td>
+        </RowTemplate>
+        <Actions Context="discount">
+            <button class="btn btn-sm btn-outline-primary me-1" @onclick="() => ShowEditModal(discount)">
+                <span class="bi bi-pencil"></span>
+            </button>
+            <button class="btn btn-sm btn-outline-danger" @onclick="() => ShowDeleteConfirm(discount)">
+                <span class="bi bi-trash"></span>
+            </button>
+        </Actions>
+    </DataTable>
+}
+
+<Modal IsVisible="_showModal" Title="@_modalTitle" Size="ModalSize.Large" OnClose="CloseModal">
+    <ChildContent>
+        <EditForm Model="_formModel" OnValidSubmit="HandleSubmitAsync">
+            <DataAnnotationsValidator />
+            
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <label class="form-label">Cơ sở <span class="text-danger">*</span></label>
+                    <InputSelect @bind-Value="_formModel.FacId" class="form-select" TValue="int">
+                        <option value="0">-- Chọn cơ sở --</option>
+                        @foreach (var fac in _facilities)
+                        {
+                            <option value="@fac.FacId">@fac.Name</option>
+                        }
+                    </InputSelect>
+                    <ValidationMessage For="@(() => _formModel.FacId)" />
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label">Phần trăm giảm (%) <span class="text-danger">*</span></label>
+                    <InputNumber @bind-Value="_formModel.DiscountPercentage" class="form-control" Min="0" Max="100" Step="0.1" />
+                    <ValidationMessage For="@(() => _formModel.DiscountPercentage)" />
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label">Ngày bắt đầu <span class="text-danger">*</span></label>
+                    <InputDate @bind-Value="_startDate" class="form-control" />
+                    <ValidationMessage For="@(() => _formModel.StartDate)" />
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label">Ngày kết thúc <span class="text-danger">*</span></label>
+                    <InputDate @bind-Value="_endDate" class="form-control" />
+                    <ValidationMessage For="@(() => _formModel.EndDate)" />
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label">Số lượng (tùy chọn)</label>
+                    <InputNumber @bind-Value="_formModel.Quantity" class="form-control" Min="1" />
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label">Trạng thái</label>
+                    <InputSelect @bind-Value="_isActive" class="form-select" TValue="bool">
+                        <option value="true">Hoạt động</option>
+                        <option value="false">Tạm dừng</option>
+                    </InputSelect>
+                </div>
+                <div class="col-12">
+                    <label class="form-label">Mô tả</label>
+                    <InputTextArea @bind-Value="_formModel.Description" class="form-control" rows="3" />
+                </div>
+            </div>
+
+            <div class="mt-3 d-flex justify-content-end gap-2">
+                <button type="button" class="btn btn-secondary" @onclick="CloseModal">Hủy</button>
+                <button type="submit" class="btn btn-success" disabled="@_isSubmitting">
+                    @(_isSubmitting ? "Đang xử lý..." : (_isEditMode ? "Cập nhật" : "Tạo mới"))
+                </button>
+            </div>
+        </EditForm>
+    </ChildContent>
+</Modal>
+
+<ConfirmDialog IsVisible="_showDeleteConfirm"
+               Title="Xác nhận xóa"
+               Message="@($"Bạn có chắc chắn muốn xóa khuyến mãi {_deleteTarget?.DiscountPercentage}%?")"
+               Type="ConfirmDialogType.Danger"
+               ConfirmText="Xóa"
+               OnConfirm="HandleDeleteAsync"
+               OnCancel="CloseDeleteConfirm" />
+
+@code {
+    private IReadOnlyList<DiscountDTO> _discounts = Array.Empty<DiscountDTO>();
+    private IReadOnlyList<FacilityDetailDto> _facilities = Array.Empty<FacilityDetailDto>();
+    private bool _isLoading = true;
+    private string? _error;
+    private int? _selectedFacilityId;
+    private bool _showActiveOnly;
+
+    private bool _showModal;
+    private string _modalTitle = "";
+    private DiscountDto _formModel = new();
+    private bool _isEditMode;
+    private int _editId;
+    private bool _isSubmitting;
+    private DateTime? _startDate;
+    private DateTime? _endDate;
+    private bool _isActive = true;
+
+    private bool _showDeleteConfirm;
+    private DiscountDTO? _deleteTarget;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        var roleClaim = authState.User.FindFirst(System.Security.Claims.ClaimTypes.Role);
+        
+        // Only Field Owner (RoleId "2") can access
+        if (roleClaim?.Value != "2")
+        {
+            Navigation.NavigateTo("/", forceLoad: true);
+            return;
+        }
+
+        await LoadFacilitiesAsync();
+        await LoadDiscountsAsync();
+    }
+
+    private async Task LoadFacilitiesAsync()
+    {
+        try
+        {
+            var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+            var userIdClaim = authState.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier);
+            if (userIdClaim is not null && int.TryParse(userIdClaim.Value, out var userId))
+            {
+                _facilities = await FacilityManagement.GetByUserIdAsync(userId);
+            }
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+    }
+
+    private async Task LoadDiscountsAsync()
+    {
+        _isLoading = true;
+        _error = null;
+
+        try
+        {
+            if (_selectedFacilityId.HasValue)
+            {
+                if (_showActiveOnly)
+                {
+                    _discounts = await DiscountManagement.GetActiveByFacilityAsync(_selectedFacilityId.Value);
+                }
+                else
+                {
+                    _discounts = await DiscountManagement.GetByFacilityIdAsync(_selectedFacilityId.Value);
+                }
+            }
+            else
+            {
+                // Load discounts for all facilities
+                var allDiscounts = new List<DiscountDTO>();
+                foreach (var fac in _facilities)
+                {
+                    var discounts = await DiscountManagement.GetByFacilityIdAsync(fac.FacId);
+                    allDiscounts.AddRange(discounts);
+                }
+                _discounts = allDiscounts;
+            }
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private void ShowCreateModal()
+    {
+        _isEditMode = false;
+        _modalTitle = "Thêm khuyến mãi mới";
+        _formModel = new DiscountDto();
+        _startDate = null;
+        _endDate = null;
+        _isActive = true;
+        _showModal = true;
+    }
+
+    private void ShowEditModal(DiscountDTO discount)
+    {
+        _isEditMode = true;
+        _editId = discount.DiscountId;
+        _modalTitle = $"Chỉnh sửa khuyến mãi";
+        _formModel = new DiscountDto
+        {
+            FacId = discount.FacId,
+            DiscountPercentage = discount.DiscountPercentage,
+            StartDate = discount.StartDate,
+            EndDate = discount.EndDate,
+            Description = discount.Description,
+            IsActive = discount.IsActive,
+            Quantity = discount.Quantity
+        };
+        _startDate = discount.StartDate?.ToDateTime(TimeOnly.MinValue);
+        _endDate = discount.EndDate?.ToDateTime(TimeOnly.MinValue);
+        _isActive = discount.IsActive ?? true;
+        _showModal = true;
+    }
+
+    private void CloseModal()
+    {
+        _showModal = false;
+        _formModel = new DiscountDto();
+        _startDate = null;
+        _endDate = null;
+        _isActive = true;
+    }
+
+    private async Task HandleSubmitAsync()
+    {
+        _isSubmitting = true;
+
+        try
+        {
+            // Convert DateTime to DateOnly
+            if (_startDate.HasValue)
+                _formModel.StartDate = DateOnly.FromDateTime(_startDate.Value.Date);
+            if (_endDate.HasValue)
+                _formModel.EndDate = DateOnly.FromDateTime(_endDate.Value.Date);
+            
+            _formModel.IsActive = _isActive;
+
+            CrudServiceResponse<DiscountDTO> result;
+            if (_isEditMode)
+            {
+                result = await DiscountManagement.UpdateAsync(_editId, _formModel);
+            }
+            else
+            {
+                result = await DiscountManagement.CreateAsync(_formModel);
+            }
+
+            if (result.Success)
+            {
+                Toast.ShowSuccess(result.Message ?? (_isEditMode ? "Cập nhật khuyến mãi thành công" : "Tạo khuyến mãi thành công"));
+                CloseModal();
+                await LoadDiscountsAsync();
+            }
+            else
+            {
+                Toast.ShowError(result.Message ?? "Thao tác thất bại");
+            }
+        }
+        catch (Exception ex)
+        {
+            Toast.ShowError($"Lỗi: {ex.Message}");
+        }
+        finally
+        {
+            _isSubmitting = false;
+        }
+    }
+
+    private void ShowDeleteConfirm(DiscountDTO discount)
+    {
+        _deleteTarget = discount;
+        _showDeleteConfirm = true;
+    }
+
+    private void CloseDeleteConfirm()
+    {
+        _showDeleteConfirm = false;
+        _deleteTarget = null;
+    }
+
+    private async Task HandleDeleteAsync()
+    {
+        if (_deleteTarget is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var result = await DiscountManagement.DeleteAsync(_deleteTarget.DiscountId);
+            
+            if (result.Success)
+            {
+                Toast.ShowSuccess(result.Message ?? "Xóa khuyến mãi thành công");
+                CloseDeleteConfirm();
+                await LoadDiscountsAsync();
+            }
+            else
+            {
+                Toast.ShowError(result.Message ?? "Không thể xóa khuyến mãi");
+            }
+        }
+        catch (Exception ex)
+        {
+            Toast.ShowError($"Lỗi: {ex.Message}");
+        }
+    }
+}
+

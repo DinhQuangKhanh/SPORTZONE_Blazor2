@@ -1,0 +1,270 @@
+@page "/revenue-manager"
+@attribute [Authorize(Roles = "2,4")] // FieldOwner, Staff
+@inject IRevenueManagementService RevenueManagement
+@inject IFacilityManagementService FacilityManagement
+@inject IToastService Toast
+@inject AuthenticationStateProvider AuthStateProvider
+@inject NavigationManager Navigation
+@using SportZone.Shared.DTOs
+
+<PageTitle>Báo cáo tài chính</PageTitle>
+
+<section class="mb-4">
+    <div class="d-flex justify-content-between align-items-center">
+        <div>
+            <h1 class="mb-1">Báo cáo tài chính</h1>
+            <p class="text-secondary">Thống kê doanh thu và báo cáo tài chính</p>
+        </div>
+    </div>
+</section>
+
+<div class="row g-4 mb-4">
+    <div class="col-md-9">
+        @if (_isLoading)
+        {
+            <LoadingIndicator Message="Đang tải dữ liệu doanh thu..." />
+        }
+        else if (!string.IsNullOrWhiteSpace(_error))
+        {
+            <div class="alert alert-danger">@_error</div>
+        }
+        else
+        {
+            <div class="row g-3 mb-4">
+                <div class="col-md-4">
+                    <div class="card border-success border-top">
+                        <div class="card-body">
+                            <h6 class="card-subtitle mb-2 text-success">Tổng doanh thu</h6>
+                            <h3 class="card-title text-success">
+                                @(_revenueData?.TotalRevenue?.ToString("N0") ?? "0") VND
+                            </h3>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="card border-primary border-top">
+                        <div class="card-body">
+                            <h6 class="card-subtitle mb-2 text-primary">Doanh thu từ thuê sân</h6>
+                            <h3 class="card-title text-primary">
+                                @(_revenueData?.TotalFieldRevenue?.ToString("N0") ?? "0") VND
+                            </h3>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="card border-info border-top">
+                        <div class="card-body">
+                            <h6 class="card-subtitle mb-2 text-info">Doanh thu từ dịch vụ</h6>
+                            <h3 class="card-title text-info">
+                                @(_revenueData?.TotalServiceRevenue?.ToString("N0") ?? "0") VND
+                            </h3>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card mb-4">
+                <div class="card-body">
+                    <h5 class="card-title mb-3">Biểu đồ doanh thu</h5>
+                    @if (_revenueData?.MonthlyRevenue != null && _revenueData.MonthlyRevenue.Any())
+                    {
+                        <div class="table-responsive">
+                            <table class="table table-sm">
+                                <thead>
+                                    <tr>
+                                        <th>Thời gian</th>
+                                        <th class="text-end">Doanh thu</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var item in _revenueData.MonthlyRevenue.Take(12))
+                                    {
+                                        <tr>
+                                            <td>@(item.Month ?? item.Period ?? "N/A")</td>
+                                            <td class="text-end">@item.Revenue.ToString("N0") VND</td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    }
+                    else
+                    {
+                        <p class="text-muted text-center py-4">Chưa có dữ liệu doanh thu</p>
+                    }
+                </div>
+            </div>
+
+            @if (_revenueData?.Facilities != null && _revenueData.Facilities.Any())
+            {
+                <div class="card">
+                    <div class="card-body">
+                        <h5 class="card-title mb-3">Doanh thu theo cơ sở</h5>
+                        <div class="table-responsive">
+                            <table class="table">
+                                <thead>
+                                    <tr>
+                                        <th>Cơ sở</th>
+                                        <th class="text-end">Doanh thu</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var fac in _revenueData.Facilities)
+                                    {
+                                        <tr>
+                                            <td>@(fac.FacilityName ?? $"Cơ sở #{fac.FacId}")</td>
+                                            <td class="text-end">@(fac.Revenue?.ToString("N0") ?? "0") VND</td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            }
+        }
+    </div>
+
+    <div class="col-md-3">
+        <div class="card">
+            <div class="card-header bg-success text-white">
+                <h6 class="mb-0">Bộ lọc</h6>
+            </div>
+            <div class="card-body">
+                <div class="mb-3">
+                    <label class="form-label">Cơ sở</label>
+                    <InputSelect @bind-Value="_filterFacilityId" class="form-select" TValue="int?" @onchange="LoadRevenueAsync">
+                        <option value="">Tất cả</option>
+                        @foreach (var fac in _facilities)
+                        {
+                            <option value="@fac.FacId">@fac.Name</option>
+                        }
+                    </InputSelect>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label">Thời gian</label>
+                    <div class="d-flex flex-column gap-2">
+                        <label class="form-check">
+                            <input type="radio" name="timeRange" checked="@(_timeRange == "all")" @onchange="@(() => SetTimeRange("all"))" class="form-check-input" />
+                            <span class="form-check-label">Tất cả</span>
+                        </label>
+                        <label class="form-check">
+                            <input type="radio" name="timeRange" checked="@(_timeRange == "month")" @onchange="@(() => SetTimeRange("month"))" class="form-check-input" />
+                            <span class="form-check-label">Theo tháng</span>
+                        </label>
+                        <label class="form-check">
+                            <input type="radio" name="timeRange" checked="@(_timeRange == "year")" @onchange="@(() => SetTimeRange("year"))" class="form-check-input" />
+                            <span class="form-check-label">Theo năm</span>
+                        </label>
+                    </div>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label">Từ ngày</label>
+                    <InputDate @bind-Value="_startDate" class="form-control" />
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label">Đến ngày</label>
+                    <InputDate @bind-Value="_endDate" class="form-control" />
+                </div>
+
+                <button class="btn btn-success w-100 mb-2" @onclick="LoadRevenueAsync">
+                    Áp dụng bộ lọc
+                </button>
+
+                <button class="btn btn-outline-secondary w-100" @onclick="ClearFilter">
+                    Xóa bộ lọc
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    private RevenueData? _revenueData;
+    private IReadOnlyList<FacilityDetailDto> _facilities = Array.Empty<FacilityDetailDto>();
+    private bool _isLoading = true;
+    private string? _error;
+    private int? _filterFacilityId;
+    private DateTime? _startDate;
+    private DateTime? _endDate;
+    private string _timeRange = "all";
+    private int _currentUserId;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        var userIdClaim = authState.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier);
+        if (userIdClaim is not null && int.TryParse(userIdClaim.Value, out var userId))
+        {
+            _currentUserId = userId;
+        }
+
+        await LoadFacilitiesAsync();
+        await LoadRevenueAsync();
+    }
+
+    private async Task LoadFacilitiesAsync()
+    {
+        try
+        {
+            _facilities = await FacilityManagement.GetByUserIdAsync(_currentUserId);
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+    }
+
+    private async Task LoadRevenueAsync()
+    {
+        _isLoading = true;
+        _error = null;
+
+        try
+        {
+            RevenueData? data = null;
+
+            if (_timeRange == "year")
+            {
+                data = await RevenueManagement.GetYearlyRevenueAsync(_currentUserId, _startDate, _endDate, _filterFacilityId);
+            }
+            else if (_timeRange == "month")
+            {
+                data = await RevenueManagement.GetMonthlyRevenueAsync(_currentUserId, _startDate, _endDate, _filterFacilityId);
+            }
+            else
+            {
+                data = await RevenueManagement.GetTotalRevenueAsync(_currentUserId, _startDate, _endDate, _filterFacilityId);
+            }
+
+            _revenueData = data;
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+            Toast.ShowError($"Lỗi khi tải dữ liệu: {ex.Message}");
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private async Task SetTimeRange(string range)
+    {
+        _timeRange = range;
+        await LoadRevenueAsync();
+    }
+
+    private async Task ClearFilter()
+    {
+        _filterFacilityId = null;
+        _startDate = null;
+        _endDate = null;
+        _timeRange = "all";
+        await LoadRevenueAsync();
+    }
+}

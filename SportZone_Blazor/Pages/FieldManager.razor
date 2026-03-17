@@ -1,272 +1,501 @@
 @page "/field-manager"
+@attribute [Authorize(Roles = "2,3")] // FieldOwner, Admin
+@inject IFieldManagementService FieldManagement
+@inject IFacilityManagementService FacilityManagement
+@inject ICategoryFieldService CategoryFieldService
+@inject IToastService Toast
+@inject AuthenticationStateProvider AuthStateProvider
+@inject NavigationManager Navigation
+@using SportZone.Shared.DTOs
 
-@using SportZone_Blazor.Models
-@using SportZone_Blazor.Services
-@inject IFieldService FieldService
-@inject IFacilityService FacilityService
-@inject NavigationManager NavigationManager
+<PageTitle>Quản lý sân</PageTitle>
 
-<PageTitle>Quản lý sân - SportZone</PageTitle>
-
-<div class="admin-page field-manager">
-    <div class="admin-header">
+<section class="mb-4">
+    <div class="d-flex justify-content-between align-items-center">
         <div>
-            <h1>Quản lý sân</h1>
-            <p class="subtitle">Kiểm soát hiện trạng sân, trạng thái đặt chỗ và thông tin theo từng cơ sở.</p>
+            <h1 class="mb-1">Quản lý sân</h1>
+            <p class="text-secondary">Tạo, sửa, xóa sân thể thao</p>
         </div>
-        <div class="field-manager__actions">
-            <button class="btn btn-primary" disabled title="Tính năng đang được phát triển">+ Thêm sân</button>
-        </div>
+        <button class="btn btn-success" @onclick="ShowCreateModal">
+            <span class="bi bi-plus-circle me-2"></span>Thêm sân mới
+        </button>
     </div>
+</section>
 
-    <div class="stats-grid field-manager__stats">
-        <div class="stat-card">
-            <span class="stat-label">Tổng số sân</span>
-            <span class="stat-value">@_fields.Count</span>
-            <span class="stat-change">Hiển thị @_filteredFields.Count sân</span>
-        </div>
-        <div class="stat-card">
-            <span class="stat-label">Đang cho phép đặt</span>
-            <span class="stat-value">@_fields.Count(f => f.IsBookingEnable == true)</span>
-            <span class="stat-change positive">@((_fields.Count == 0 ? 0 : (int)Math.Round((double)_fields.Count(f => f.IsBookingEnable == true) / Math.Max(_fields.Count, 1) * 100)))% khả dụng</span>
-        </div>
-        <div class="stat-card">
-            <span class="stat-label">Cơ sở</span>
-            <span class="stat-value">@_facilityLookup.Count</span>
-            <span class="stat-change">Phân bổ sân theo cơ sở</span>
-        </div>
-        <div class="stat-card">
-            <span class="stat-label">Danh mục sân</span>
-            <span class="stat-value">@_fields.Select(f => f.CategoryName).Where(name => !string.IsNullOrWhiteSpace(name)).Distinct(StringComparer.OrdinalIgnoreCase).Count()</span>
-            <span class="stat-change">Chi tiết phân loại</span>
-        </div>
-    </div>
-
-    <div class="field-manager__toolbar">
-        <form class="field-manager__search" @onsubmit="OnSearchSubmitted" @onsubmit:preventDefault>
-            <div class="search-input-wrapper">
-                <input @bind="_searchTerm"
-                       @bind:event="oninput"
-                       type="search"
-                       placeholder="Tìm kiếm theo tên sân, cơ sở hoặc danh mục"
-                       class="search-input" />
-                @if (!string.IsNullOrWhiteSpace(_searchTerm))
-                {
-                    <button type="button" class="clear-search" title="Xóa từ khóa" @onclick="ClearSearch">✕</button>
-                }
+<div class="card mb-4">
+    <div class="card-body">
+        <div class="row g-3 align-items-end">
+            <div class="col-md-8">
+                <label class="form-label">Tìm kiếm</label>
+                <div class="input-group">
+                    <input type="text" class="form-control" @bind="_searchKeyword" @bind:event="oninput" placeholder="Nhập tên sân, mô tả..." />
+                    <button class="btn btn-outline-secondary" @onclick="SearchAsync" type="button">
+                        <span class="bi bi-search"></span>
+                    </button>
+                </div>
             </div>
-            <button class="btn btn-primary" type="submit">Tìm kiếm</button>
-        </form>
-
-        <div class="field-manager__filters">
-            <select @bind="_selectedFacilityFilter" @bind:after="ApplyFilters">
-                <option value="all">Tất cả cơ sở</option>
-                @foreach (var facility in _facilityLookup.Values.OrderBy(f => f.Name))
-                {
-                    <option value="@facility.FacilityId">@facility.Name</option>
-                }
-            </select>
-
-            <label class="toggle-only-bookable">
-                <input type="checkbox" @bind="_showOnlyBookable" @bind:after="ApplyFilters" />
-                <span>Chỉ sân cho phép đặt</span>
-            </label>
+            <div class="col-md-4 text-end">
+                <button class="btn btn-outline-secondary" @onclick="ClearSearch">Xóa tìm kiếm</button>
+            </div>
         </div>
     </div>
-
-    @if (_loading)
-    {
-        <div class="state-card state-card--inline">
-            <div class="spinner"></div>
-            <p>Đang tải danh sách sân...</p>
-        </div>
-    }
-    else if (!string.IsNullOrEmpty(_error))
-    {
-        <div class="state-card state-card--error">
-            <h2>Không thể tải dữ liệu</h2>
-            <p>@_error</p>
-            <button class="btn btn-primary" @onclick="ReloadAsync">Thử lại</button>
-        </div>
-    }
-    else if (_filteredFields.Count == 0)
-    {
-        <div class="state-card state-card--inline">
-            <h2>Chưa có sân phù hợp</h2>
-            <p>Điều chỉnh bộ lọc hoặc thêm sân mới khi tính năng sẵn sàng.</p>
-        </div>
-    }
-    else
-    {
-        <div class="field-table-wrapper">
-            <table class="field-table">
-                <thead>
-                    <tr>
-                        <th>Tên sân</th>
-                        <th>Cơ sở</th>
-                        <th>Danh mục</th>
-                        <th>Địa chỉ</th>
-                        <th>Trạng thái</th>
-                        <th class="text-right">Hành động</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach (var field in _filteredFields)
-                    {
-                        <tr>
-                            <td>
-                                <div class="field-name">
-                                    <span class="name">@(!string.IsNullOrWhiteSpace(field.FieldName) ? field.FieldName : $"Sân #{field.FieldId}")</span>
-                                    @if (!string.IsNullOrWhiteSpace(field.Description))
-                                    {
-                                        <span class="description">@field.Description</span>
-                                    }
-                                </div>
-                            </td>
-                            <td>@GetFacilityName(field.FacId)</td>
-                            <td>
-                                @if (!string.IsNullOrWhiteSpace(field.CategoryName))
-                                {
-                                    <span class="category-chip">@field.CategoryName</span>
-                                }
-                                else
-                                {
-                                    <span class="empty-value">Chưa phân loại</span>
-                                }
-                            </td>
-                            <td class="muted">@field.FacilityAddress</td>
-                            <td>
-                                <span class="status-badge @(field.IsBookingEnable == true ? "status-badge--active" : "status-badge--inactive")">
-                                    @(field.IsBookingEnable == true ? "Cho phép đặt" : "Tạm tắt")
-                                </span>
-                            </td>
-                            <td class="text-right">
-                                @if (field.FacId is int facilityId)
-                                {
-                                    <button class="btn-light" @onclick="() => NavigateToBooking(facilityId)">Xem lịch</button>
-                                }
-                                else
-                                {
-                                    <span class="empty-value">Không khả dụng</span>
-                                }
-                            </td>
-                        </tr>
-                    }
-                </tbody>
-            </table>
-        </div>
-    }
 </div>
 
+@if (_isLoading)
+{
+    <LoadingIndicator Message="Đang tải danh sách sân..." />
+}
+else if (!string.IsNullOrWhiteSpace(_error))
+{
+    <div class="alert alert-danger">@_error</div>
+}
+else
+{
+    <DataTable TItem="FieldResponseDTO" Items="_fields" EmptyMessage="Chưa có sân nào">
+        <HeaderTemplate>
+            <th>ID</th>
+            <th>Tên sân</th>
+            <th>Cơ sở</th>
+            <th>Loại sân</th>
+            <th>Mô tả</th>
+            <th>Trạng thái</th>
+        </HeaderTemplate>
+        <RowTemplate Context="field">
+            <td>@field.FieldId</td>
+            <td><strong>@field.FieldName</strong></td>
+            <td>
+                @{
+                    var facility = _facilities.FirstOrDefault(f => f.FacId == field.FacId);
+                }
+                @(facility?.Name ?? $"Cơ sở #{field.FacId}")
+            </td>
+            <td>
+                @{
+                    var category = _categories.FirstOrDefault(c => c.CategoryFieldId == field.CategoryId);
+                }
+                @(category?.CategoryFieldName ?? $"Loại #{field.CategoryId}")
+            </td>
+            <td>
+                <span class="text-muted">@(string.IsNullOrWhiteSpace(field.Description) ? "Không có mô tả" : 
+                    (field.Description.Length > 50 ? field.Description.Substring(0, 50) + "..." : field.Description))</span>
+            </td>
+            <td>
+                @if (field.IsBookingEnable == true)
+                {
+                    <span class="badge bg-success-subtle text-success-emphasis">Cho phép đặt</span>
+                }
+                else
+                {
+                    <span class="badge bg-secondary-subtle text-secondary-emphasis">Không cho phép</span>
+                }
+            </td>
+        </RowTemplate>
+        <Actions Context="field">
+            <button class="btn btn-sm btn-outline-primary me-1" @onclick="() => ShowEditModal(field)">
+                <span class="bi bi-pencil"></span>
+            </button>
+            <button class="btn btn-sm btn-outline-danger" @onclick="() => ShowDeleteConfirm(field)">
+                <span class="bi bi-trash"></span>
+            </button>
+        </Actions>
+    </DataTable>
+
+    @if (_paginationInfo.TotalPages > 1)
+    {
+        <nav class="mt-4">
+            <ul class="pagination justify-content-center">
+                <li class="page-item @(_paginationInfo.CurrentPage == 1 ? "disabled" : "")">
+                    <button class="page-link" @onclick="GoToPrevPage" disabled="@(_paginationInfo.CurrentPage == 1)">Trước</button>
+                </li>
+                @for (int i = 1; i <= _paginationInfo.TotalPages; i++)
+                {
+                    var pageNum = i;
+                    <li class="page-item @(_paginationInfo.CurrentPage == pageNum ? "active" : "")">
+                        <button class="page-link" @onclick="() => GoToPage(pageNum)">@pageNum</button>
+                    </li>
+                }
+                <li class="page-item @(_paginationInfo.CurrentPage == _paginationInfo.TotalPages ? "disabled" : "")">
+                    <button class="page-link" @onclick="GoToNextPage" disabled="@(_paginationInfo.CurrentPage == _paginationInfo.TotalPages)">Sau</button>
+                </li>
+            </ul>
+        </nav>
+    }
+}
+
+<Modal IsVisible="_showModal" Title="@_modalTitle" Size="ModalSize.Large" OnClose="CloseModal">
+    <ChildContent>
+        <EditForm Model="_formModel" OnValidSubmit="HandleSubmitAsync">
+            <DataAnnotationsValidator />
+            
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <label class="form-label">Tên sân <span class="text-danger">*</span></label>
+                    <InputText @bind-Value="_formModel.FieldName" class="form-control" />
+                    <ValidationMessage For="@(() => _formModel.FieldName)" />
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label">Cơ sở <span class="text-danger">*</span></label>
+                    <InputSelect @bind-Value="_formModel.FacId" class="form-select" TValue="int">
+                        <option value="0">-- Chọn cơ sở --</option>
+                        @foreach (var fac in _facilities)
+                        {
+                            <option value="@fac.FacId">@fac.Name</option>
+                        }
+                    </InputSelect>
+                    <ValidationMessage For="@(() => _formModel.FacId)" />
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label">Loại sân <span class="text-danger">*</span></label>
+                    <InputSelect @bind-Value="_formModel.CategoryId" class="form-select" TValue="int">
+                        <option value="0">-- Chọn loại sân --</option>
+                        @foreach (var cat in _categories)
+                        {
+                            <option value="@cat.CategoryFieldId">@cat.CategoryFieldName</option>
+                        }
+                    </InputSelect>
+                    <ValidationMessage For="@(() => _formModel.CategoryId)" />
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label">Cho phép đặt sân</label>
+                    <div class="form-check form-switch mt-2">
+                        <InputCheckbox @bind-Value="_isBookingEnable" class="form-check-input" />
+                        <label class="form-check-label">Cho phép đặt sân</label>
+                    </div>
+                </div>
+                <div class="col-12">
+                    <label class="form-label">Mô tả</label>
+                    <InputTextArea @bind-Value="_formModel.Description" class="form-control" rows="3" />
+                </div>
+            </div>
+
+            <div class="mt-3 d-flex justify-content-end gap-2">
+                <button type="button" class="btn btn-secondary" @onclick="CloseModal">Hủy</button>
+                <button type="submit" class="btn btn-success" disabled="@_isSubmitting">
+                    @(_isSubmitting ? "Đang xử lý..." : (_isEditMode ? "Cập nhật" : "Tạo mới"))
+                </button>
+            </div>
+        </EditForm>
+    </ChildContent>
+</Modal>
+
+<ConfirmDialog IsVisible="_showDeleteConfirm"
+               Title="Xác nhận xóa"
+               Message="@($"Bạn có chắc chắn muốn xóa sân '{_deleteTarget?.FieldName}'?")"
+               Type="ConfirmDialogType.Danger"
+               ConfirmText="Xóa"
+               OnConfirm="HandleDeleteAsync"
+               OnCancel="CloseDeleteConfirm" />
+
 @code {
-    private readonly List<FieldSummaryModel> _fields = new();
-    private readonly List<FieldSummaryModel> _filteredFields = new();
-    private readonly Dictionary<int, FacilitySummaryModel> _facilityLookup = new();
-    private string _searchTerm = string.Empty;
-    private string _selectedFacilityFilter = "all";
-    private bool _showOnlyBookable;
-    private bool _loading = true;
+    private IReadOnlyList<FieldResponseDTO> _allFields = Array.Empty<FieldResponseDTO>();
+    private IReadOnlyList<FieldResponseDTO> _fields = Array.Empty<FieldResponseDTO>();
+    private IReadOnlyList<FacilityDetailDto> _facilities = Array.Empty<FacilityDetailDto>();
+    private IReadOnlyList<CategoryFieldDto> _categories = Array.Empty<CategoryFieldDto>();
+    private bool _isLoading = true;
     private string? _error;
+    private string _searchKeyword = "";
+
+    private bool _showModal;
+    private string _modalTitle = "";
+    private FieldCreateDTO _formModel = new();
+    private FieldUpdateDTO _updateModel = new();
+    private bool _isEditMode;
+    private int _editId;
+    private bool _isSubmitting;
+    private bool _isBookingEnable = true;
+
+    private bool _showDeleteConfirm;
+    private FieldResponseDTO? _deleteTarget;
+
+    private PaginationInfo _paginationInfo = new();
+    private const int PageSize = 10;
 
     protected override async Task OnInitializedAsync()
     {
-        await ReloadAsync();
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        var roleClaim = authState.User.FindFirst(System.Security.Claims.ClaimTypes.Role);
+        
+        // Only Field Owner (RoleId "2") and Admin (RoleId "3") can access
+        if (roleClaim?.Value != "2" && roleClaim?.Value != "3")
+        {
+            Navigation.NavigateTo("/", forceLoad: true);
+            return;
+        }
+
+        var userIdClaim = authState.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier);
+        if (userIdClaim is not null && int.TryParse(userIdClaim.Value, out var userId))
+        {
+            _currentUserId = userId;
+        }
+
+        await LoadCategoriesAsync();
+        await LoadFacilitiesAsync();
+        await LoadFieldsAsync();
     }
 
-    private async Task ReloadAsync()
+    private async Task LoadCategoriesAsync()
     {
-        _loading = true;
-        _error = null;
-
         try
         {
-            var facilities = await FacilityService.GetFacilitiesAsync();
-            _facilityLookup.Clear();
-            foreach (var facility in facilities)
-            {
-                _facilityLookup[facility.FacilityId] = facility;
-            }
-
-            var fields = await FieldService.GetFieldsAsync();
-            _fields.Clear();
-            _fields.AddRange(fields);
-
-            ApplyFilters();
+            _categories = await CategoryFieldService.GetAllAsync();
         }
         catch (Exception ex)
         {
             _error = ex.Message;
         }
+    }
+
+    private async Task LoadFacilitiesAsync()
+    {
+        try
+        {
+            if (_currentUserId > 0)
+            {
+                _facilities = await FacilityManagement.GetByUserIdAsync(_currentUserId);
+            }
+            else
+            {
+                _facilities = await FacilityManagement.GetAllAsync();
+            }
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+    }
+
+    private async Task LoadFieldsAsync()
+    {
+        _isLoading = true;
+        _error = null;
+
+        try
+        {
+            if (_currentUserId > 0 && _roleId == "2")
+            {
+                _allFields = await FieldManagement.GetByUserIdAsync(_currentUserId);
+            }
+            else
+            {
+                _allFields = await FieldManagement.GetAllAsync(_searchKeyword);
+            }
+
+            UpdatePagination();
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+            Toast.ShowError($"Lỗi khi tải danh sách sân: {ex.Message}");
+        }
         finally
         {
-            _loading = false;
+            _isLoading = false;
+        }
+    }
+
+    private void UpdatePagination()
+    {
+        var totalItems = _allFields.Count;
+        var totalPages = (int)Math.Ceiling(totalItems / (double)PageSize);
+        var currentPage = Math.Max(1, Math.Min(_paginationInfo.CurrentPage, totalPages));
+        
+        var startIndex = (currentPage - 1) * PageSize;
+        var endIndex = Math.Min(startIndex + PageSize, totalItems);
+
+        _fields = _allFields.Skip(startIndex).Take(endIndex - startIndex).ToList();
+
+        _paginationInfo = new PaginationInfo
+        {
+            CurrentPage = currentPage,
+            TotalPages = totalPages,
+            TotalItems = totalItems,
+            StartIndex = startIndex,
+            EndIndex = endIndex,
+            HasNextPage = currentPage < totalPages,
+            HasPrevPage = currentPage > 1
+        };
+    }
+
+    private async Task SearchAsync()
+    {
+        await LoadFieldsAsync();
+    }
+
+    private async Task ClearSearch()
+    {
+        _searchKeyword = "";
+        await LoadFieldsAsync();
+    }
+
+    private void ShowCreateModal()
+    {
+        _isEditMode = false;
+        _modalTitle = "Thêm sân mới";
+        _formModel = new FieldCreateDTO { IsBookingEnable = true };
+        _isBookingEnable = true;
+        _showModal = true;
+    }
+
+    private void ShowEditModal(FieldResponseDTO field)
+    {
+        _isEditMode = true;
+        _editId = field.FieldId;
+        _modalTitle = $"Chỉnh sửa sân";
+        _updateModel = new FieldUpdateDTO
+        {
+            FieldName = field.FieldName,
+            CategoryId = field.CategoryId,
+            Description = field.Description,
+            IsBookingEnable = field.IsBookingEnable
+        };
+        _isBookingEnable = field.IsBookingEnable ?? true;
+        _showModal = true;
+    }
+
+    private void CloseModal()
+    {
+        _showModal = false;
+        _formModel = new FieldCreateDTO();
+        _updateModel = new FieldUpdateDTO();
+        _isBookingEnable = true;
+    }
+
+    private async Task HandleSubmitAsync()
+    {
+        _isSubmitting = true;
+
+        try
+        {
+            CrudServiceResponse<FieldResponseDTO> result;
+            
+            if (_isEditMode)
+            {
+                _updateModel.IsBookingEnable = _isBookingEnable;
+                result = await FieldManagement.UpdateAsync(_editId, _updateModel);
+            }
+            else
+            {
+                _formModel.IsBookingEnable = _isBookingEnable;
+                result = await FieldManagement.CreateAsync(_formModel);
+            }
+
+            if (result.Success)
+            {
+                Toast.ShowSuccess(result.Message ?? (_isEditMode ? "Cập nhật sân thành công" : "Tạo sân thành công"));
+                CloseModal();
+                await LoadFieldsAsync();
+            }
+            else
+            {
+                Toast.ShowError(result.Message ?? "Thao tác thất bại");
+            }
+        }
+        catch (Exception ex)
+        {
+            Toast.ShowError($"Lỗi: {ex.Message}");
+        }
+        finally
+        {
+            _isSubmitting = false;
+        }
+    }
+
+    private void ShowDeleteConfirm(FieldResponseDTO field)
+    {
+        _deleteTarget = field;
+        _showDeleteConfirm = true;
+    }
+
+    private void CloseDeleteConfirm()
+    {
+        _showDeleteConfirm = false;
+        _deleteTarget = null;
+    }
+
+    private async Task HandleDeleteAsync()
+    {
+        if (_deleteTarget is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var result = await FieldManagement.DeleteAsync(_deleteTarget.FieldId);
+            
+            if (result.Success)
+            {
+                Toast.ShowSuccess(result.Message ?? "Xóa sân thành công");
+                CloseDeleteConfirm();
+                await LoadFieldsAsync();
+            }
+            else
+            {
+                Toast.ShowError(result.Message ?? "Không thể xóa sân");
+            }
+        }
+        catch (Exception ex)
+        {
+            Toast.ShowError($"Lỗi: {ex.Message}");
+        }
+    }
+
+    private void GoToPage(int page)
+    {
+        _paginationInfo = new PaginationInfo
+        {
+            CurrentPage = page,
+            TotalPages = _paginationInfo.TotalPages,
+            TotalItems = _paginationInfo.TotalItems,
+            StartIndex = (page - 1) * PageSize,
+            EndIndex = Math.Min(page * PageSize, _paginationInfo.TotalItems),
+            HasNextPage = page < _paginationInfo.TotalPages,
+            HasPrevPage = page > 1
+        };
+        UpdatePagination();
+    }
+
+    private void GoToPrevPage()
+    {
+        if (_paginationInfo.HasPrevPage)
+        {
+            GoToPage(_paginationInfo.CurrentPage - 1);
+        }
+    }
+
+    private void GoToNextPage()
+    {
+        if (_paginationInfo.HasNextPage)
+        {
+            GoToPage(_paginationInfo.CurrentPage + 1);
+        }
+    }
+
+    private int _currentUserId;
+    private string? _roleId;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+            var roleClaim = authState.User.FindFirst(System.Security.Claims.ClaimTypes.Role);
+            _roleId = roleClaim?.Value;
             StateHasChanged();
         }
     }
+}
 
-    private async Task OnSearchSubmitted()
+@code {
+    private class PaginationInfo
     {
-        // tìm kiếm cục bộ đã đủ; chỉ cần làm mới bộ lọc
-        ApplyFilters();
-        await Task.CompletedTask;
-    }
-
-    private void ClearSearch()
-    {
-        _searchTerm = string.Empty;
-        ApplyFilters();
-    }
-
-    private void ApplyFilters()
-    {
-        IEnumerable<FieldSummaryModel> query = _fields;
-
-        if (!string.Equals(_selectedFacilityFilter, "all", StringComparison.OrdinalIgnoreCase) && int.TryParse(_selectedFacilityFilter, out var facilityId))
-        {
-            query = query.Where(field => field.FacId == facilityId);
-        }
-
-        if (_showOnlyBookable)
-        {
-            query = query.Where(field => field.IsBookingEnable == true);
-        }
-
-        if (!string.IsNullOrWhiteSpace(_searchTerm))
-        {
-            query = query.Where(field => MatchesSearch(field, _searchTerm));
-        }
-
-        _filteredFields.Clear();
-        _filteredFields.AddRange(query.OrderBy(field => field.FieldName).ThenBy(field => field.FieldId));
-        StateHasChanged();
-    }
-
-    private bool MatchesSearch(FieldSummaryModel field, string search)
-    {
-        if (string.IsNullOrWhiteSpace(search))
-        {
-            return true;
-        }
-
-        var comparison = StringComparison.OrdinalIgnoreCase;
-        return (!string.IsNullOrWhiteSpace(field.FieldName) && field.FieldName.Contains(search, comparison))
-            || (!string.IsNullOrWhiteSpace(field.Description) && field.Description.Contains(search, comparison))
-            || (!string.IsNullOrWhiteSpace(field.CategoryName) && field.CategoryName.Contains(search, comparison))
-            || (field.FacId is int facilityId && _facilityLookup.TryGetValue(facilityId, out var facility) && facility.Name.Contains(search, comparison));
-    }
-
-    private string GetFacilityName(int? facilityId)
-    {
-        if (facilityId is int id && _facilityLookup.TryGetValue(id, out var facility))
-        {
-            return facility.Name;
-        }
-
-        return "Không xác định";
-    }
-
-    private void NavigateToBooking(int facilityId)
-    {
-        NavigationManager.NavigateTo($"/booking/{facilityId}");
+        public int CurrentPage { get; set; } = 1;
+        public int TotalPages { get; set; }
+        public int TotalItems { get; set; }
+        public int StartIndex { get; set; }
+        public int EndIndex { get; set; }
+        public bool HasNextPage { get; set; }
+        public bool HasPrevPage { get; set; }
     }
 }
+

@@ -1,0 +1,19 @@
+@namespace SportZone_Blazor.Components.Common
+
+<span class="@CssClass">@Label</span>
+
+@code {
+    [Parameter] public string Status { get; set; } = "active";
+    [Parameter] public string? LabelOverride { get; set; }
+
+    private string CssClass => Status?.ToLower() switch
+    {
+        "active" => "badge rounded-pill bg-success-subtle text-success-emphasis",
+        "inactive" => "badge rounded-pill bg-secondary-subtle text-secondary-emphasis",
+        "pending" => "badge rounded-pill bg-warning-subtle text-warning-emphasis",
+        _ => "badge rounded-pill bg-light text-dark"
+    };
+
+    private string Label => LabelOverride ?? Status?.ToUpperInvariant() ?? "N/A";
+}
+

@@ -1,334 +1,361 @@
 @page "/field-list"
-
-@using Microsoft.AspNetCore.WebUtilities
-@using SportZone_Blazor.Models
-@using SportZone_Blazor.Services
+@inject IFieldService FieldService
+@inject ICategoryFieldService CategoryFieldService
 @inject IFacilityService FacilityService
-@inject NavigationManager NavigationManager
+@inject NavigationManager Navigation
+@using SportZone.Shared.DTOs
 
-<PageTitle>Tìm sân thể thao - SportZone</PageTitle>
+<PageTitle>Tìm sân thể thao</PageTitle>
 
-<!-- Header -->
-<AppHeader />
-
-<!-- Main Content -->
-<div class="field-list-page">
-    <!-- Page Header Section -->
-    <div class="field-list-header">
-        <div class="container">
-            <h1>Tìm sân thể thao</h1>
-            
-            <!-- Search and Filter Bar -->
-            <div class="search-filter-bar">
-                <form class="search-form" @onsubmit="OnSearchSubmitted" @onsubmit:preventDefault>
-                    <input @bind="_searchTerm" 
-                           @bind:event="oninput" 
-                           type="search" 
-                           placeholder="Tìm kiếm theo tên, địa điểm..." 
-                           class="search-input" />
-                    <button type="submit" class="search-button">
-                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                            <circle cx="11" cy="11" r="8"/>
-                            <path d="m21 21-4.35-4.35"/>
-                        </svg>
+<div class="bg-white shadow-sm border-bottom mb-4">
+    <div class="container py-4">
+        <h1 class="h2 mb-3">Tìm sân thể thao</h1>
+        
+        <div class="row g-3 align-items-end">
+            <div class="col-md-8">
+                <label class="form-label">Tìm kiếm</label>
+                <div class="input-group">
+                    <span class="input-group-text"><span class="bi bi-search"></span></span>
+                    <input type="text" class="form-control" @bind="_searchTerm" @bind:event="oninput" 
+                           placeholder="Tìm kiếm theo tên sân, địa điểm, mô tả hoặc loại sân..." />
+                    <button class="btn btn-success" @onclick="SearchAsync" type="button">
+                        Tìm kiếm
                     </button>
-                </form>
-
-                <div class="filter-section">
-                    <select class="filter-select" value="@_selectedCategory" @onchange="OnFilterChanged">
-                        <option value="all">Tất cả loại sân</option>
-                        @foreach (var category in _availableCategories)
-                        {
-                            <option value="@category">@category</option>
-                        }
-                    </select>
-
-                    <div class="view-toggle">
-                        <button type="button" 
-                                class="view-btn @(_isGridView ? "active" : "")" 
-                                @onclick="(() => SetViewMode(true))"
-                                title="Lưới">
-                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                <rect x="3" y="3" width="7" height="7"/>
-                                <rect x="14" y="3" width="7" height="7"/>
-                                <rect x="14" y="14" width="7" height="7"/>
-                                <rect x="3" y="14" width="7" height="7"/>
-                            </svg>
-                        </button>
-                        <button type="button" 
-                                class="view-btn @(!_isGridView ? "active" : "")" 
-                                @onclick="(() => SetViewMode(false))"
-                                title="Danh sách">
-                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                <line x1="8" y1="6" x2="21" y2="6"/>
-                                <line x1="8" y1="12" x2="21" y2="12"/>
-                                <line x1="8" y1="18" x2="21" y2="18"/>
-                                <line x1="3" y1="6" x2="3.01" y2="6"/>
-                                <line x1="3" y1="12" x2="3.01" y2="12"/>
-                                <line x1="3" y1="18" x2="3.01" y2="18"/>
-                            </svg>
-                        </button>
-                    </div>
                 </div>
             </div>
-        </div>
-    </div>
-
-    <!-- Results Section -->
-    <div class="field-list-content">
-        <div class="container">
-            @if (_loading)
-            {
-                <div class="loading-state">
-                    <div class="spinner"></div>
-                    <p>Đang tải danh sách sân...</p>
-                </div>
-            }
-            else if (!string.IsNullOrEmpty(_error))
-            {
-                <div class="error-state">
-                    <p>@_error</p>
-                    <button class="btn btn-primary" @onclick="Reload">Thử lại</button>
-                </div>
-            }
-            else if (_filteredFacilities.Count == 0)
-            {
-                <div class="empty-state">
-                    <h2>Không tìm thấy sân</h2>
-                    <p>Vui lòng thử điều chỉnh từ khóa tìm kiếm hoặc bộ lọc.</p>
-                </div>
-            }
-            else
-            {
-                <div class="results-summary">
-                    <p>@(_loading ? "Đang tải..." : $"Tìm thấy {_filteredFacilities.Count} sân phù hợp")</p>
-                </div>
-
-                <div class="@(_isGridView ? "fields-grid" : "fields-list")">
-                    @foreach (var facility in _pagedFacilities)
+            <div class="col-md-4">
+                <label class="form-label">Loại sân</label>
+                <InputSelect @bind-Value="_selectedCategoryId" @bind-Value:after="OnCategoryChanged" class="form-select" TValue="int?">
+                    <option value="">Tất cả môn thể thao</option>
+                    @foreach (var category in _categories)
                     {
-                        <FieldCard Field="facility" BookClicked="OnBookClicked" />
+                        <option value="@category.CategoryFieldId">@category.CategoryFieldName</option>
                     }
-                </div>
+                </InputSelect>
+            </div>
+        </div>
 
-                @if (_totalPages > 1)
+        <div class="d-flex justify-content-between align-items-center mt-3">
+            <div class="form-check form-switch">
+                <InputCheckbox @bind-Value="_isGridView" class="form-check-input" id="viewModeToggle" />
+                <label class="form-check-label" for="viewModeToggle">
+                    @(_isGridView ? "Chế độ lưới" : "Chế độ danh sách")
+                </label>
+            </div>
+            <p class="text-muted mb-0">
+                @if (_isLoading)
                 {
-                    <nav class="pagination">
-                        <button class="pagination-btn" 
-                                @onclick="(() => ChangePage(_currentPage - 1))" 
-                                disabled="@(_currentPage == 1)">
-                            &#60;
-                        </button>
-
-                        @foreach (var page in _paginationSequence)
-                        {
-                            if (page == 0)
-                            {
-                                <span class="pagination-ellipsis">...</span>
-                            }
-                            else
-                            {
-                                <button class="pagination-btn @(page == _currentPage ? "active" : "")" 
-                                        @onclick="(() => ChangePage(page))"> 
-                                    @(page)
-                                </button> 
-                            }
-                        }
-
-                        <button class="pagination-btn" 
-                                @onclick="(() => ChangePage(_currentPage + 1))" 
-                                disabled="@(_currentPage == _totalPages)">
-                            &#62;
-                        </button>
-                    </nav>
+                    <span>Đang tải...</span>
                 }
-            }
+                else
+                {
+                    <span>Tìm thấy @_filteredFields.Count sân phù hợp</span>
+                }
+            </p>
         </div>
     </div>
 </div>
 
+<div class="container" id="field-list-section">
+    @if (_isLoading)
+    {
+        <LoadingIndicator Message="Đang tải danh sách sân..." />
+    }
+    else if (_filteredFields.Count == 0)
+    {
+        <div class="text-center py-5">
+            <div class="mb-3">
+                <span class="bi bi-inbox display-1 text-muted"></span>
+            </div>
+            <h4 class="text-muted">Không tìm thấy sân nào</h4>
+            <p class="text-muted">Vui lòng thử lại với từ khóa hoặc bộ lọc khác.</p>
+            <button class="btn btn-outline-secondary" @onclick="ClearFilters">Xóa bộ lọc</button>
+        </div>
+    }
+    else
+    {
+        @if (_isGridView)
+        {
+            <div class="row g-4">
+                @foreach (var field in _paginatedFields)
+                {
+                    <div class="col-md-6 col-lg-4">
+                        <div class="card h-100 shadow-sm">
+                            <div class="card-img-top bg-light d-flex align-items-center justify-content-center" style="height: 200px;">
+                                @if (!string.IsNullOrWhiteSpace(field.FacilityAddress))
+                                {
+                                    <span class="bi bi-geo-alt-fill text-success" style="font-size: 3rem;"></span>
+                                }
+                                else
+                                {
+                                    <span class="bi bi-image text-muted" style="font-size: 3rem;"></span>
+                                }
+                            </div>
+                            <div class="card-body">
+                                <h5 class="card-title">@field.FieldName</h5>
+                                <p class="text-muted small mb-2">
+                                    <span class="bi bi-building"></span> 
+                                    @(field.FacilityAddress ?? $"Cơ sở #{field.FacId}")
+                                </p>
+                                @if (!string.IsNullOrWhiteSpace(field.CategoryName))
+                                {
+                                    <span class="badge bg-success-subtle text-success-emphasis mb-2">
+                                        @field.CategoryName
+                                    </span>
+                                }
+                                @if (!string.IsNullOrWhiteSpace(field.Description))
+                                {
+                                    <p class="card-text small text-muted">
+                                        @(field.Description.Length > 100 ? field.Description.Substring(0, 100) + "..." : field.Description)
+                                    </p>
+                                }
+                            </div>
+                            <div class="card-footer bg-transparent border-top-0">
+                                <div class="d-flex justify-content-between align-items-center">
+                                    <div>
+                                        @if (field.IsBookingEnable == true)
+                                        {
+                                            <span class="badge bg-success">Cho phép đặt</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge bg-secondary">Không cho phép</span>
+                                        }
+                                    </div>
+                                    <button class="btn btn-sm btn-success" @onclick="() => NavigateToBooking(field)">
+                                        <span class="bi bi-calendar-check me-1"></span>Đặt sân
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                }
+            </div>
+        }
+        else
+        {
+            <div class="list-group">
+                @foreach (var field in _paginatedFields)
+                {
+                    <div class="list-group-item">
+                        <div class="row g-3 align-items-center">
+                            <div class="col-md-8">
+                                <h5 class="mb-1">@field.FieldName</h5>
+                                <p class="text-muted small mb-1">
+                                    <span class="bi bi-building me-1"></span>
+                                    @(field.FacilityAddress ?? $"Cơ sở #{field.FacId}")
+                                </p>
+                                @if (!string.IsNullOrWhiteSpace(field.CategoryName))
+                                {
+                                    <span class="badge bg-success-subtle text-success-emphasis me-1">
+                                        @field.CategoryName
+                                    </span>
+                                }
+                                @if (field.IsBookingEnable == true)
+                                {
+                                    <span class="badge bg-success">Cho phép đặt</span>
+                                }
+                                else
+                                {
+                                    <span class="badge bg-secondary">Không cho phép</span>
+                                }
+                                @if (!string.IsNullOrWhiteSpace(field.Description))
+                                {
+                                    <p class="text-muted small mt-2 mb-0">
+                                        @(field.Description.Length > 150 ? field.Description.Substring(0, 150) + "..." : field.Description)
+                                    </p>
+                                }
+                            </div>
+                            <div class="col-md-4 text-end">
+                                <button class="btn btn-success" @onclick="() => NavigateToBooking(field)">
+                                    <span class="bi bi-calendar-check me-1"></span>Đặt sân
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                }
+            </div>
+        }
+
+        @if (_totalPages > 1)
+        {
+            <nav class="mt-4" aria-label="Phân trang">
+                <ul class="pagination justify-content-center">
+                    <li class="page-item @(_currentPage == 1 ? "disabled" : "")">
+                        <button class="page-link" @onclick="() => GoToPage(_currentPage - 1)" disabled="@(_currentPage == 1)">
+                            <span class="bi bi-chevron-left"></span>
+                        </button>
+                    </li>
+                    @for (int i = Math.Max(1, _currentPage - 2); i <= Math.Min(_totalPages, _currentPage + 2); i++)
+                    {
+                        var pageNum = i;
+                        <li class="page-item @(_currentPage == pageNum ? "active" : "")">
+                            <button class="page-link" @onclick="() => GoToPage(pageNum)">@pageNum</button>
+                        </li>
+                    }
+                    <li class="page-item @(_currentPage == _totalPages ? "disabled" : "")">
+                        <button class="page-link" @onclick="() => GoToPage(_currentPage + 1)" disabled="@(_currentPage == _totalPages)">
+                            <span class="bi bi-chevron-right"></span>
+                        </button>
+                    </li>
+                </ul>
+            </nav>
+        }
+    }
+</div>
+
 @code {
-    private readonly List<FacilitySummaryModel> _facilities = new();
-    private List<FacilitySummaryModel> _filteredFacilities = new();
-    private IEnumerable<FacilitySummaryModel> _pagedFacilities => _filteredFacilities.Skip((_currentPage - 1) * PageSize).Take(PageSize);
-
-    private HashSet<string> _availableCategories = new(StringComparer.OrdinalIgnoreCase);
-
-    private const int PageSize = 9;
-    private int _currentPage = 1;
-    private int _totalPages = 1;
+    private IReadOnlyList<FieldResponseDTO> _allFields = Array.Empty<FieldResponseDTO>();
+    private IReadOnlyList<FieldResponseDTO> _filteredFields = Array.Empty<FieldResponseDTO>();
+    private IReadOnlyList<FieldResponseDTO> _paginatedFields = Array.Empty<FieldResponseDTO>();
+    private IReadOnlyList<CategoryFieldDto> _categories = Array.Empty<CategoryFieldDto>();
+    private bool _isLoading = true;
+    private string _searchTerm = "";
+    private int? _selectedCategoryId;
     private bool _isGridView = true;
-    private bool _loading = true;
-    private string? _error;
-
-    private string _searchTerm = string.Empty;
-    private string _selectedCategory = "all";
-
-    private IReadOnlyList<int> _paginationSequence => BuildPaginationSequence();
+    private int _currentPage = 1;
+    private const int PageSize = 9;
+    private int _totalPages;
 
     protected override async Task OnInitializedAsync()
     {
-        var uri = NavigationManager.ToAbsoluteUri(NavigationManager.Uri);
-        var query = QueryHelpers.ParseQuery(uri.Query);
-
-        if (query.TryGetValue("search", out var searchValue))
-        {
-            _searchTerm = searchValue.ToString();
-        }
-
-        await LoadFacilitiesAsync();
+        await LoadCategoriesAsync();
+        await LoadFieldsAsync();
     }
 
-    private async Task LoadFacilitiesAsync()
+    private async Task LoadCategoriesAsync()
     {
-        _loading = true;
-        _error = null;
+        try
+        {
+            _categories = await CategoryFieldService.GetAllAsync();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading categories: {ex.Message}");
+        }
+    }
+
+    private async Task LoadFieldsAsync()
+    {
+        _isLoading = true;
+        StateHasChanged();
 
         try
         {
-            var facilities = await FacilityService.GetFacilitiesAsync(_searchTerm);
-            _facilities.Clear();
-            _facilities.AddRange(facilities);
-
-            _availableCategories = _facilities
-                .SelectMany(f => f.CategoryFields)
-                .Select(c => c.CategoryFieldName)
-                .Where(name => !string.IsNullOrWhiteSpace(name))
-                .Select(name => name.Trim())
-                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            if (_selectedCategoryId.HasValue)
+            {
+                // Load fields by category
+                _allFields = await FieldService.GetFieldsByCategoryIdAsync(_selectedCategoryId.Value);
+            }
+            else
+            {
+                // Load all fields with optional search
+                _allFields = await FieldService.GetFieldsAsync(string.IsNullOrWhiteSpace(_searchTerm) ? null : _searchTerm);
+            }
 
             ApplyFilters();
         }
         catch (Exception ex)
         {
-            _error = "Failed to load fields: " + ex.Message;
+            Console.WriteLine($"Error loading fields: {ex.Message}");
+            _allFields = Array.Empty<FieldResponseDTO>();
         }
         finally
         {
-            _loading = false;
+            _isLoading = false;
+            StateHasChanged();
         }
+    }
+
+    private async Task OnCategoryChanged()
+    {
+        _currentPage = 1;
+        await LoadFieldsAsync();
     }
 
     private void ApplyFilters()
     {
-        var query = _facilities.AsEnumerable();
-
-        if (!string.IsNullOrWhiteSpace(_searchTerm))
+        _filteredFields = _allFields.Where(field =>
         {
-            var term = _searchTerm.Trim().ToLowerInvariant();
-            query = query.Where(f =>
-                f.Name.ToLowerInvariant().Contains(term) ||
-                (f.Address?.ToLowerInvariant().Contains(term) ?? false) ||
-                (f.Description?.ToLowerInvariant().Contains(term) ?? false) ||
-                (f.Subdescription?.ToLowerInvariant().Contains(term) ?? false) ||
-                f.CategoryFields.Any(c => c.CategoryFieldName.ToLowerInvariant().Contains(term))
-            );
-        }
-
-        if (!string.Equals(_selectedCategory, "all", StringComparison.OrdinalIgnoreCase))
-        {
-            query = query.Where(f => f.CategoryFields.Any(c => string.Equals(c.CategoryFieldName, _selectedCategory, StringComparison.OrdinalIgnoreCase)));
-        }
-
-        _filteredFacilities = query.ToList();
-        _totalPages = Math.Max(1, (int)Math.Ceiling((double)_filteredFacilities.Count / PageSize));
-        _currentPage = Math.Min(_currentPage, _totalPages);
-    }
-
-    private void SetViewMode(bool grid)
-    {
-        _isGridView = grid;
-    }
-
-    private async Task OnSearchSubmitted()
-    {
-        _currentPage = 1;
-        UpdateQueryString();
-        await LoadFacilitiesAsync();
-    }
-
-    private Task OnFilterChanged(ChangeEventArgs _)
-    {
-        _currentPage = 1;
-        ApplyFilters();
-        return Task.CompletedTask;
-    }
-
-    private void ChangePage(int newPage)
-    {
-        if (newPage < 1 || newPage > _totalPages)
-        {
-            return;
-        }
-
-        _currentPage = newPage;
-    }
-
-    private void UpdateQueryString()
-    {
-        var uri = "field-list";
-        if (!string.IsNullOrWhiteSpace(_searchTerm))
-        {
-            uri = QueryHelpers.AddQueryString(uri, "search", _searchTerm);
-        }
-
-        NavigationManager.NavigateTo(uri, replace: true);
-    }
-
-    private void SetSearchTerm(string search)
-    {
-        _searchTerm = search;
-    }
-
-    private IReadOnlyList<int> BuildPaginationSequence()
-    {
-        var results = new List<int>();
-
-        if (_totalPages <= 7)
-        {
-            for (var page = 1; page <= _totalPages; page++)
+            // Search filter
+            if (!string.IsNullOrWhiteSpace(_searchTerm))
             {
-                results.Add(page);
+                var searchLower = _searchTerm.ToLower();
+                var matchesSearch = 
+                    (field.FieldName?.ToLower().Contains(searchLower) ?? false) ||
+                    (field.Description?.ToLower().Contains(searchLower) ?? false) ||
+                    (field.FacilityAddress?.ToLower().Contains(searchLower) ?? false) ||
+                    (field.CategoryName?.ToLower().Contains(searchLower) ?? false);
+
+                if (!matchesSearch)
+                    return false;
             }
-            return results;
-        }
 
-        results.Add(1);
+            // Category filter
+            if (_selectedCategoryId.HasValue)
+            {
+                if (field.CategoryId != _selectedCategoryId.Value)
+                    return false;
+            }
 
-        if (_currentPage > 4)
-        {
-            results.Add(0); // ellipsis
-        }
+            return true;
+        }).ToList();
 
-        var start = Math.Max(2, _currentPage - 1);
-        var end = Math.Min(_totalPages - 1, _currentPage + 1);
-
-        for (var page = start; page <= end; page++)
-        {
-            results.Add(page);
-        }
-
-        if (_currentPage < _totalPages - 3)
-        {
-            results.Add(0);
-        }
-
-        results.Add(_totalPages);
-        return results;
+        UpdatePagination();
     }
 
-    private async Task Reload()
+    private void UpdatePagination()
     {
-        await LoadFacilitiesAsync();
+        _totalPages = (int)Math.Ceiling(_filteredFields.Count / (double)PageSize);
+        _currentPage = Math.Max(1, Math.Min(_currentPage, _totalPages));
+        
+        var startIndex = (_currentPage - 1) * PageSize;
+        _paginatedFields = _filteredFields.Skip(startIndex).Take(PageSize).ToList();
     }
 
-    private void OnBookClicked(FacilitySummaryModel facility)
+    private async Task SearchAsync()
     {
-        if (facility is null)
-        {
-            return;
-        }
+        _currentPage = 1;
+        await LoadFieldsAsync();
+    }
 
-        NavigationManager.NavigateTo($"/booking/{facility.FacilityId}");
+    private async Task ClearFilters()
+    {
+        _searchTerm = "";
+        _selectedCategoryId = null;
+        _currentPage = 1;
+        await LoadFieldsAsync();
+    }
+
+    private void GoToPage(int page)
+    {
+        if (page >= 1 && page <= _totalPages)
+        {
+            _currentPage = page;
+            UpdatePagination();
+            StateHasChanged();
+            
+            // Scroll to top
+            Navigation.NavigateTo("#field-list-section", forceLoad: false);
+        }
+    }
+
+    private void NavigateToBooking(FieldResponseDTO field)
+    {
+        if (field.FacId.HasValue)
+        {
+            Navigation.NavigateTo($"/bookings?facId={field.FacId}&fieldId={field.FieldId}");
+        }
+        else
+        {
+            Navigation.NavigateTo($"/bookings?fieldId={field.FieldId}");
+        }
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        // Handle query parameters if needed
+        await base.OnParametersSetAsync();
     }
 }
+

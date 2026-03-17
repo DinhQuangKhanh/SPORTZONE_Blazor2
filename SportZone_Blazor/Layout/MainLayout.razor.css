@@ -1,0 +1,183 @@
+/* ============================================================
+   MainLayout Scoped Styles – Dark Sport Premium
+   ============================================================ */
+
+.app-shell {
+    min-height: 100vh;
+    background-color: var(--sz-bg-base, #0d1117);
+    display: flex;
+    flex-direction: column;
+}
+
+/* ---------- Header ---------- */
+.app-shell__header {
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    background: rgba(13, 17, 23, 0.85);
+    backdrop-filter: blur(20px) saturate(1.5);
+    -webkit-backdrop-filter: blur(20px) saturate(1.5);
+    border-bottom: 1px solid rgba(0, 230, 118, 0.12);
+    box-shadow: 0 2px 24px rgba(0, 0, 0, 0.4);
+}
+
+.header-inner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.7rem 1.5rem;
+    max-width: 1600px;
+    margin: 0 auto;
+    width: 100%;
+}
+
+/* ---------- Brand ---------- */
+.brand {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    text-decoration: none !important;
+    color: inherit;
+}
+
+.brand__icon {
+    width: 2.4rem;
+    height: 2.4rem;
+    border-radius: 0.6rem;
+    background: linear-gradient(135deg, #00e676, #00b44a);
+    display: grid;
+    place-items: center;
+    font-size: 1.25rem;
+    line-height: 1;
+    box-shadow: 0 0 16px rgba(0, 230, 118, 0.35);
+    flex-shrink: 0;
+}
+
+.brand__title {
+    font-family: 'Outfit', sans-serif;
+    font-size: 1.3rem;
+    font-weight: 800;
+    color: #e2e8f0;
+    line-height: 1.1;
+    letter-spacing: -0.01em;
+}
+
+.brand__badge {
+    display: inline-block;
+    font-size: 0.6rem;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: #00e676;
+    background: rgba(0, 230, 118, 0.1);
+    border: 1px solid rgba(0, 230, 118, 0.25);
+    border-radius: 4px;
+    padding: 0.05rem 0.35rem;
+    margin-left: 0.35rem;
+    vertical-align: middle;
+    position: relative;
+    top: -2px;
+}
+
+/* ---------- Header Actions ---------- */
+.header-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+/* ---------- User Chip ---------- */
+.user-chip {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 999px;
+    padding: 0.25rem 0.75rem 0.25rem 0.3rem;
+    cursor: default;
+}
+
+.user-chip__avatar {
+    width: 1.8rem;
+    height: 1.8rem;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #00e676, #3b82f6);
+    display: grid;
+    place-items: center;
+    font-size: 0.75rem;
+    font-weight: 700;
+    color: #0d1117;
+    flex-shrink: 0;
+}
+
+.user-chip__name {
+    font-size: 0.82rem;
+    font-weight: 500;
+    color: #e2e8f0;
+    max-width: 140px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* ---------- Body ---------- */
+.app-shell__body {
+    display: flex;
+    flex: 1;
+    min-height: calc(100vh - 58px);
+}
+
+/* ---------- Sidebar ---------- */
+.app-shell__sidebar {
+    width: 256px;
+    flex-shrink: 0;
+    background-color: #0d1117;
+    border-right: 1px solid rgba(255, 255, 255, 0.06);
+    position: sticky;
+    top: 58px;
+    height: calc(100vh - 58px);
+    overflow-y: auto;
+    overflow-x: hidden;
+    scrollbar-width: thin;
+    scrollbar-color: #334155 transparent;
+}
+
+/* ---------- Content ---------- */
+.app-shell__content {
+    flex: 1;
+    background-color: #0f172a;
+    min-width: 0;
+    padding: 1.75rem 1.5rem;
+}
+
+.app-shell__content-inner {
+    max-width: 1200px;
+    margin: 0 auto;
+}
+
+/* ---------- Responsive ---------- */
+@media (max-width: 992px) {
+    .app-shell__body {
+        flex-direction: column;
+    }
+
+    .app-shell__sidebar {
+        width: 100%;
+        height: auto;
+        position: relative;
+        top: 0;
+        border-right: none;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+    }
+
+    .app-shell__content {
+        padding: 1.25rem 1rem;
+    }
+}
+
+@media (max-width: 576px) {
+    .header-inner {
+        padding: 0.6rem 1rem;
+    }
+}

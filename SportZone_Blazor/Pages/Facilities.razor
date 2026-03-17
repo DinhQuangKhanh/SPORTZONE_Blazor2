@@ -1,0 +1,101 @@
+@page "/facilities"
+@inject IFacilityService FacilityService
+@inject NavigationManager Navigation
+
+<PageTitle>Cơ sở SportZone</PageTitle>
+
+<section class="mb-4">
+    <h1 class="mb-1">Danh sách cơ sở</h1>
+    <p class="text-secondary">Các cơ sở được lấy trực tiếp từ API <code>/api/Facility/with-details</code>.</p>
+</section>
+
+<div class="card mb-4">
+    <div class="card-body">
+        <div class="row g-3 align-items-end">
+            <div class="col-md-4">
+                <label class="form-label text-muted">Từ khóa</label>
+                <input class="form-control" @bind="_filter.SearchText" placeholder="Nhập tên, địa chỉ..." />
+            </div>
+            <div class="col-md-4">
+                <label class="form-label text-muted">Địa chỉ</label>
+                <input class="form-control" @bind="_filter.Address" placeholder="Hà Nội, TP.HCM..." />
+            </div>
+            <div class="col-md-4 text-end">
+                <button class="btn btn-outline-secondary me-2" @onclick="ClearFilter">Xóa lọc</button>
+                <button class="btn btn-success" @onclick="ApplyFilter">Tìm kiếm</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@if (_isLoading)
+{
+    <LoadingIndicator Message="Đang tải danh sách cơ sở..." />
+}
+else if (!string.IsNullOrWhiteSpace(_error))
+{
+    <div class="alert alert-danger">
+        @_error
+    </div>
+}
+else
+{
+    <div class="row g-3">
+        @if (_facilities.Count == 0)
+        {
+            <p class="text-muted">Không tìm thấy cơ sở nào phù hợp.</p>
+        }
+        else
+        {
+            foreach (var facility in _facilities)
+            {
+                <div class="col-md-6">
+                    <FacilityCard Facility="facility" OnSelectFacility="NavigateToDetail" />
+                </div>
+            }
+        }
+    </div>
+}
+
+@code {
+    private readonly FacilityFilterModel _filter = new();
+    private IReadOnlyList<FacilityDetailModel> _facilities = Array.Empty<FacilityDetailModel>();
+    private bool _isLoading = true;
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await FetchAsync();
+    }
+
+    private async Task FetchAsync()
+    {
+        _isLoading = true;
+        _error = null;
+
+        try
+        {
+            _facilities = await FacilityService.GetFacilitiesAsync(_filter.SearchText);
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private Task ApplyFilter() => FetchAsync();
+
+    private Task ClearFilter()
+    {
+        _filter.SearchText = null;
+        _filter.Address = null;
+        return FetchAsync();
+    }
+
+    private void NavigateToDetail(int facilityId) => Navigation.NavigateTo($"/facility/{facilityId}");
+}
+

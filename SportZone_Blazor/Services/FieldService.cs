@@ -1,20 +1,22 @@
+using Microsoft.Extensions.Logging;
+using SportZone.Shared.DTOs;
 using System.Net.Http.Json;
 using System.Text.Json;
-using Microsoft.AspNetCore.WebUtilities;
-using Microsoft.Extensions.Logging;
-using SportZone_Blazor.Models;
 
 namespace SportZone_Blazor.Services;
 
-public sealed class FieldService : IFieldService
+public interface IFieldService
+{
+    Task<IReadOnlyList<FieldResponseDTO>> GetFieldsAsync(string? search = null, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<FieldResponseDTO>> GetFieldsByFacilityIdAsync(int facId, CancellationToken cancellationToken = default);
+    Task<FieldResponseDTO?> GetFieldByIdAsync(int fieldId, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<FieldResponseDTO>> GetFieldsByCategoryIdAsync(int categoryId, CancellationToken cancellationToken = default);
+}
+
+public class FieldService : IFieldService
 {
     private readonly HttpClient _httpClient;
     private readonly ILogger<FieldService> _logger;
-
-    private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web)
-    {
-        PropertyNameCaseInsensitive = true
-    };
 
     public FieldService(HttpClient httpClient, ILogger<FieldService> logger)
     {
@@ -22,60 +24,94 @@ public sealed class FieldService : IFieldService
         _logger = logger;
     }
 
-    public async Task<IReadOnlyList<FieldSummaryModel>> GetFieldsAsync(string? searchTerm = null, CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<FieldResponseDTO>> GetFieldsAsync(string? search = null, CancellationToken cancellationToken = default)
     {
         try
         {
-            var uri = "api/Field";
-            if (!string.IsNullOrWhiteSpace(searchTerm))
-            {
-                uri = QueryHelpers.AddQueryString("api/Field/GetAllFields/Search/", "search", searchTerm);
-            }
-
-            var response = await _httpClient.GetAsync(uri, cancellationToken);
+            var endpoint = string.IsNullOrWhiteSpace(search) 
+                ? "api/Field" 
+                : $"api/Field/GetAllFields/Search/?search={Uri.EscapeDataString(search)}";
+            
+            var response = await _httpClient.GetAsync(endpoint, cancellationToken);
             response.EnsureSuccessStatusCode();
-
-            var envelope = await response.Content.ReadFromJsonAsync<ApiResponse<List<FieldSummaryModel>>>(SerializerOptions, cancellationToken);
-            return (IReadOnlyList<FieldSummaryModel>)(envelope?.Data ?? new List<FieldSummaryModel>());
+            
+            var result = await response.Content.ReadFromJsonAsync<FieldListResponse>(cancellationToken: cancellationToken);
+            return result?.Data ?? new List<FieldResponseDTO>();
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Failed to fetch fields.");
-            return Array.Empty<FieldSummaryModel>();
+            _logger.LogError(ex, "Failed to load fields");
+            throw;
         }
     }
 
-    public async Task<IReadOnlyList<FieldSummaryModel>> GetFieldsForFacilityAsync(int facilityId, CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<FieldResponseDTO>> GetFieldsByFacilityIdAsync(int facId, CancellationToken cancellationToken = default)
     {
         try
         {
-            var response = await _httpClient.GetAsync($"api/Field/facility/{facilityId}", cancellationToken);
+            var response = await _httpClient.GetAsync($"api/Field/facility/{facId}", cancellationToken);
             response.EnsureSuccessStatusCode();
-
-            var envelope = await response.Content.ReadFromJsonAsync<ApiResponse<List<FieldSummaryModel>>>(SerializerOptions, cancellationToken);
-            return (IReadOnlyList<FieldSummaryModel>)(envelope?.Data ?? new List<FieldSummaryModel>());
+            
+            var result = await response.Content.ReadFromJsonAsync<FieldListResponse>(cancellationToken: cancellationToken);
+            return result?.Data ?? new List<FieldResponseDTO>();
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Failed to fetch fields for facility {FacilityId}", facilityId);
-            return Array.Empty<FieldSummaryModel>();
+            _logger.LogError(ex, "Failed to load fields for facility {FacId}", facId);
+            throw;
         }
     }
 
-    public async Task<IReadOnlyList<FieldScheduleModel>> GetScheduleForFieldAsync(int fieldId, CancellationToken cancellationToken = default)
+    public async Task<FieldResponseDTO?> GetFieldByIdAsync(int fieldId, CancellationToken cancellationToken = default)
     {
         try
         {
-            var response = await _httpClient.GetAsync($"api/Field/{fieldId}/schedule", cancellationToken);
+            var response = await _httpClient.GetAsync($"api/Field/{fieldId}", cancellationToken);
+            
+            if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
+                return null;
+            
             response.EnsureSuccessStatusCode();
-
-            var envelope = await response.Content.ReadFromJsonAsync<ApiResponse<List<FieldScheduleModel>>>(SerializerOptions, cancellationToken);
-            return (IReadOnlyList<FieldScheduleModel>)(envelope?.Data ?? new List<FieldScheduleModel>());
+            var result = await response.Content.ReadFromJsonAsync<FieldDetailResponse>(cancellationToken: cancellationToken);
+            return result?.Data;
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Failed to fetch schedule for field {FieldId}", fieldId);
-            return Array.Empty<FieldScheduleModel>();
+            _logger.LogError(ex, "Failed to load field {FieldId}", fieldId);
+            throw;
+        }
+    }
+
+    public async Task<IReadOnlyList<FieldResponseDTO>> GetFieldsByCategoryIdAsync(int categoryId, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var response = await _httpClient.GetAsync($"api/Field/category/{categoryId}", cancellationToken);
+            response.EnsureSuccessStatusCode();
+            
+            var result = await response.Content.ReadFromJsonAsync<FieldListResponse>(cancellationToken: cancellationToken);
+            return result?.Data ?? new List<FieldResponseDTO>();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to load fields for category {CategoryId}", categoryId);
+            throw;
         }
     }
 }
+
+internal class FieldListResponse
+{
+    public bool Success { get; set; }
+    public string? Message { get; set; }
+    public List<FieldResponseDTO>? Data { get; set; }
+    public int? Count { get; set; }
+}
+
+internal class FieldDetailResponse
+{
+    public bool Success { get; set; }
+    public string? Message { get; set; }
+    public FieldResponseDTO? Data { get; set; }
+}
+

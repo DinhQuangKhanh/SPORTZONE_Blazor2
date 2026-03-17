@@ -1,163 +1,398 @@
 @page "/service-manager"
+@attribute [Authorize(Roles = "2,3,4")] // FieldOwner, Admin, Staff
+@inject IServiceManagementService ServiceManagement
+@inject IFacilityManagementService FacilityManagement
+@inject IToastService Toast
+@inject AuthenticationStateProvider AuthStateProvider
+@inject NavigationManager Navigation
+@using SportZone.Shared.DTOs
 
-<PageTitle>Quản lý dịch vụ - SportZone</PageTitle>
+<PageTitle>Quản lý dịch vụ</PageTitle>
 
-<div class="admin-page service-manager">
-    <div class="admin-header">
+<section class="mb-4">
+    <div class="d-flex justify-content-between align-items-center">
         <div>
-            <h1>Quản lý dịch vụ</h1>
-            <p class="subtitle">Tạo và theo dõi các dịch vụ gia tăng giúp nâng cao trải nghiệm người chơi.</p>
+            <h1 class="mb-1">Quản lý dịch vụ</h1>
+            <p class="text-secondary">Tạo, sửa, xóa dịch vụ bổ trợ cho cơ sở</p>
         </div>
-        <div class="service-manager__actions">
-            <button class="btn btn-primary" disabled title="Tính năng đang phát triển">+ Thêm dịch vụ</button>
-        </div>
+        <button class="btn btn-success" @onclick="ShowCreateModal">
+            <span class="bi bi-plus-circle me-2"></span>Thêm dịch vụ mới
+        </button>
     </div>
+</section>
 
-    <div class="service-toolbar">
-        <div class="service-search">
-            <div class="search-input-wrapper">
-                <input type="search"
-                       placeholder="Tìm theo tên, mô tả hoặc trạng thái"
-                       @bind="_searchTerm"
-                       @bind:event="oninput"
-                       class="search-input" />
-                @if (!string.IsNullOrWhiteSpace(_searchTerm))
-                {
-                    <button type="button" class="clear-search" title="Xóa" @onclick="ClearSearch">✕</button>
-                }
-            </div>
-        </div>
-        <div class="service-filters">
-            <label>
-                <span>Trạng thái</span>
-                <select @bind="_statusFilter">
-                    <option value="all">Tất cả</option>
-                    <option value="active">Đang hoạt động</option>
-                    <option value="inactive">Tạm dừng</option>
-                </select>
-            </label>
-        </div>
-    </div>
-
-    <div class="stats-grid service-manager__stats">
-        <div class="stat-card">
-            <span class="stat-label">Tổng dịch vụ</span>
-            <span class="stat-value">@_services.Count</span>
-            <span class="stat-change">Đang hiển thị @FilteredServices.Count() bản ghi</span>
-        </div>
-        <div class="stat-card">
-            <span class="stat-label">Đang hoạt động</span>
-            <span class="stat-value">@_services.Count(s => s.IsActive)</span>
-            <span class="stat-change positive">@GetActivePercentage()% khả dụng</span>
-        </div>
-        <div class="stat-card">
-            <span class="stat-label">Giá trung bình</span>
-            <span class="stat-value">@FormatCurrency(GetAveragePrice())</span>
-            <span class="stat-change">Theo toàn bộ danh mục</span>
-        </div>
-        <div class="stat-card">
-            <span class="stat-label">Giá cao nhất</span>
-            <span class="stat-value">@FormatCurrency(GetHighestPrice())</span>
-            <span class="stat-change">Dịch vụ giá trị lớn</span>
-        </div>
-    </div>
-
-    <div class="service-table-wrapper">
-        @if (!FilteredServices.Any())
-        {
-            <div class="service-empty">
-                <p>Chưa có dịch vụ nào phù hợp với bộ lọc hiện tại.</p>
-            </div>
-        }
-        else
-        {
-            <table class="service-table">
-                <thead>
-                    <tr>
-                        <th>Tên dịch vụ</th>
-                        <th>Mô tả</th>
-                        <th class="text-right">Giá (₫)</th>
-                        <th>Trạng thái</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach (var service in FilteredServices)
+<div class="card mb-4">
+    <div class="card-body">
+        <div class="row g-3 align-items-end">
+            <div class="col-md-4">
+                <label class="form-label">Lọc theo cơ sở</label>
+                <select class="form-select" @bind="_filterFacilityId" @bind:after="LoadServicesAsync">
+                    <option value="">Tất cả cơ sở</option>
+                    @foreach (var fac in _facilities)
                     {
-                        <tr>
-                            <td>@service.Name</td>
-                            <td>@service.Description</td>
-                            <td class="text-right">@FormatCurrency(service.Price)</td>
-                            <td>
-                                <span class="status-badge @(service.IsActive ? "status-badge--success" : "status-badge--danger")">
-                                    @(service.IsActive ? "Đang hoạt động" : "Tạm dừng")
-                                </span>
-                            </td>
-                        </tr>
+                        <option value="@fac.FacId">@fac.Name</option>
                     }
-                </tbody>
-            </table>
-        }
+                </select>
+            </div>
+            <div class="col-md-8 text-end">
+                <button class="btn btn-outline-secondary" @onclick="ClearFilter">Xóa lọc</button>
+            </div>
+        </div>
     </div>
 </div>
 
-@code {
-    private readonly List<ServiceItem> _services =
-    [
-        new(1, "Dọn dẹp sân", "Vệ sinh sân sau mỗi ca", 200_000m, true),
-        new(2, "Thuê đèn chiếu sáng", "Bật hệ thống chiếu sáng buổi tối", 150_000m, true),
-        new(3, "Thuê trọng tài", "Trọng tài chuyên nghiệp cho trận đấu", 300_000m, false),
-        new(4, "Nước uống", "Combo nước uống mát lạnh", 80_000m, true)
-    ];
-
-    private string _searchTerm = string.Empty;
-    private string _statusFilter = "all";
-
-    private IEnumerable<ServiceItem> FilteredServices => _services
-        .Where(s => MatchesStatus(s) && MatchesSearch(s));
-
-    private void ClearSearch()
-    {
-        _searchTerm = string.Empty;
-    }
-
-    private bool MatchesStatus(ServiceItem service) => _statusFilter switch
-    {
-        "active" => service.IsActive,
-        "inactive" => !service.IsActive,
-        _ => true
-    };
-
-    private bool MatchesSearch(ServiceItem service)
-    {
-        if (string.IsNullOrWhiteSpace(_searchTerm))
-        {
-            return true;
-        }
-
-        var term = _searchTerm.Trim();
-        return service.Name.Contains(term, StringComparison.OrdinalIgnoreCase)
-            || service.Description.Contains(term, StringComparison.OrdinalIgnoreCase)
-            || (service.IsActive ? "đang hoạt động" : "tạm dừng").Contains(term, StringComparison.OrdinalIgnoreCase);
-    }
-
-    private int GetActivePercentage()
-    {
-        if (_services.Count == 0)
-        {
-            return 0;
-        }
-
-        return (int)Math.Round((double)_services.Count(s => s.IsActive) / _services.Count * 100);
-    }
-
-    private decimal GetAveragePrice()
-        => _services.Count == 0 ? 0m : _services.Average(s => s.Price);
-
-    private decimal GetHighestPrice()
-        => _services.Count == 0 ? 0m : _services.Max(s => s.Price);
-
-    private static string FormatCurrency(decimal amount)
-        => string.Format(System.Globalization.CultureInfo.GetCultureInfo("vi-VN"), "{0:N0}", amount);
-
-    private sealed record ServiceItem(int Id, string Name, string Description, decimal Price, bool IsActive);
+@if (_isLoading)
+{
+    <LoadingIndicator Message="Đang tải danh sách dịch vụ..." />
 }
+else if (!string.IsNullOrWhiteSpace(_error))
+{
+    <div class="alert alert-danger">@_error</div>
+}
+else
+{
+    <DataTable TItem="ServiceDTO" Items="_services" EmptyMessage="Chưa có dịch vụ nào">
+        <HeaderTemplate>
+            <th>Tên dịch vụ</th>
+            <th>Cơ sở</th>
+            <th>Giá</th>
+            <th>Trạng thái</th>
+            <th>Mô tả</th>
+        </HeaderTemplate>
+        <RowTemplate Context="service">
+            <td>
+                <strong>@service.ServiceName</strong>
+                <br />
+                <small class="text-muted">ID: @service.ServiceId</small>
+            </td>
+            <td>
+                @if (service.FacId.HasValue)
+                {
+                    var facility = _facilities.FirstOrDefault(f => f.FacId == service.FacId.Value);
+                    <span>@(facility?.Name ?? $"Cơ sở #{service.FacId}")</span>
+                }
+                else
+                {
+                    <span class="text-muted">N/A</span>
+                }
+            </td>
+            <td>
+                <strong class="text-success">@service.Price?.ToString("N0") VNĐ</strong>
+            </td>
+            <td>
+                <StatusBadge Status="@(service.Status ?? "Inactive")" />
+            </td>
+            <td>
+                <small>@(service.Description ?? "Không có mô tả")</small>
+            </td>
+        </RowTemplate>
+        <Actions Context="service">
+            <button class="btn btn-sm btn-outline-primary me-1" @onclick="() => ShowEditModal(service)">
+                <span class="bi bi-pencil"></span>
+            </button>
+            <button class="btn btn-sm btn-outline-danger" @onclick="() => ShowDeleteConfirm(service)">
+                <span class="bi bi-trash"></span>
+            </button>
+        </Actions>
+    </DataTable>
+}
+
+<Modal IsVisible="_showModal" Title="@_modalTitle" Size="ModalSize.Large" OnClose="CloseModal">
+    <ChildContent>
+        @if (_isEditMode)
+        {
+            <EditForm Model="_editFormModel" OnValidSubmit="HandleSubmitAsync">
+                <DataAnnotationsValidator />
+                
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <label class="form-label">Tên dịch vụ</label>
+                        <InputText @bind-Value="_editFormModel.ServiceName" class="form-control" />
+                        <ValidationMessage For="@(() => _editFormModel.ServiceName)" />
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">Giá</label>
+                        <InputNumber @bind-Value="_editFormModel.Price" class="form-control" />
+                        <ValidationMessage For="@(() => _editFormModel.Price)" />
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">Trạng thái</label>
+                        <InputText @bind-Value="_editFormModel.Status" class="form-control" />
+                        <ValidationMessage For="@(() => _editFormModel.Status)" />
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label">Mô tả</label>
+                        <InputTextArea @bind-Value="_editFormModel.Description" class="form-control" rows="3" />
+                    </div>
+                </div>
+
+                <div class="mt-3 d-flex justify-content-end gap-2">
+                    <button type="button" class="btn btn-secondary" @onclick="CloseModal">Hủy</button>
+                    <button type="submit" class="btn btn-success" disabled="@_isSubmitting">
+                        @(_isSubmitting ? "Đang xử lý..." : "Cập nhật")
+                    </button>
+                </div>
+            </EditForm>
+        }
+        else
+        {
+            <EditForm Model="_createFormModel" OnValidSubmit="HandleSubmitAsync">
+                <DataAnnotationsValidator />
+                
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <label class="form-label">Tên dịch vụ <span class="text-danger">*</span></label>
+                        <InputText @bind-Value="_createFormModel.ServiceName" class="form-control" placeholder="VD: Cho thuê bóng" />
+                        <ValidationMessage For="@(() => _createFormModel.ServiceName)" />
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">Cơ sở <span class="text-danger">*</span></label>
+                        <InputSelect @bind-Value="_createFormModel.FacId" class="form-select" TValue="int">
+                            <option value="0">-- Chọn cơ sở --</option>
+                            @foreach (var fac in _facilities)
+                            {
+                                <option value="@fac.FacId">@fac.Name</option>
+                            }
+                        </InputSelect>
+                        <ValidationMessage For="@(() => _createFormModel.FacId)" />
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">Giá <span class="text-danger">*</span></label>
+                        <InputNumber @bind-Value="_createFormModel.Price" class="form-control" />
+                        <ValidationMessage For="@(() => _createFormModel.Price)" />
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">Trạng thái <span class="text-danger">*</span></label>
+                        <InputSelect @bind-Value="_createFormModel.Status" class="form-select" TValue="string">
+                            <option value="Active">Active</option>
+                            <option value="Inactive">Inactive</option>
+                        </InputSelect>
+                        <ValidationMessage For="@(() => _createFormModel.Status)" />
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label">Mô tả</label>
+                        <InputTextArea @bind-Value="_createFormModel.Description" class="form-control" rows="3" />
+                    </div>
+                </div>
+
+                <div class="mt-3 d-flex justify-content-end gap-2">
+                    <button type="button" class="btn btn-secondary" @onclick="CloseModal">Hủy</button>
+                    <button type="submit" class="btn btn-success" disabled="@_isSubmitting">
+                        @(_isSubmitting ? "Đang xử lý..." : "Tạo mới")
+                    </button>
+                </div>
+            </EditForm>
+        }
+    </ChildContent>
+</Modal>
+
+<ConfirmDialog IsVisible="_showDeleteConfirm"
+               Title="Xác nhận xóa"
+               Message="@($"Bạn có chắc chắn muốn xóa dịch vụ '{_deleteTarget?.ServiceName}'?")"
+               Type="ConfirmDialogType.Danger"
+               ConfirmText="Xóa"
+               OnConfirm="HandleDeleteAsync"
+               OnCancel="CloseDeleteConfirm" />
+
+@code {
+    private IReadOnlyList<ServiceDTO> _services = Array.Empty<ServiceDTO>();
+    private IReadOnlyList<FacilityDetailDto> _facilities = Array.Empty<FacilityDetailDto>();
+    private bool _isLoading = true;
+    private string? _error;
+    private string _filterFacilityId = "";
+
+    private bool _showModal;
+    private string _modalTitle = "";
+    private CreateServiceDTO _createFormModel = new();
+    private UpdateServiceDTO _editFormModel = new();
+    private bool _isEditMode;
+    private int _editId;
+    private bool _isSubmitting;
+
+    private bool _showDeleteConfirm;
+    private ServiceDTO? _deleteTarget;
+    private int _currentUserId;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        var roleClaim = authState.User.FindFirst(System.Security.Claims.ClaimTypes.Role);
+        
+        // Only FieldOwner (2), Admin (3), and Staff (4) can access
+        if (roleClaim?.Value != "2" && roleClaim?.Value != "3" && roleClaim?.Value != "4")
+        {
+            Navigation.NavigateTo("/", forceLoad: true);
+            return;
+        }
+        
+        var userIdClaim = authState.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier);
+        if (userIdClaim is not null && int.TryParse(userIdClaim.Value, out var userId))
+        {
+            _currentUserId = userId;
+        }
+
+        await LoadFacilitiesAsync();
+        await LoadServicesAsync();
+    }
+
+    private async Task LoadFacilitiesAsync()
+    {
+        try
+        {
+            if (_currentUserId > 0)
+            {
+                _facilities = await FacilityManagement.GetByUserIdAsync(_currentUserId);
+            }
+            else
+            {
+                _facilities = await FacilityManagement.GetAllAsync();
+            }
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+    }
+
+    private async Task LoadServicesAsync()
+    {
+        _isLoading = true;
+        _error = null;
+
+        try
+        {
+            if (!string.IsNullOrWhiteSpace(_filterFacilityId) && int.TryParse(_filterFacilityId, out var facId))
+            {
+                _services = await ServiceManagement.GetByFacilityAsync(facId);
+            }
+            else
+            {
+                _services = await ServiceManagement.GetAllAsync();
+            }
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private void ShowCreateModal()
+    {
+        _isEditMode = false;
+        _modalTitle = "Thêm dịch vụ mới";
+        _createFormModel = new CreateServiceDTO();
+        _showModal = true;
+    }
+
+    private void ShowEditModal(ServiceDTO service)
+    {
+        _isEditMode = true;
+        _editId = service.ServiceId;
+        _modalTitle = $"Chỉnh sửa: {service.ServiceName}";
+        _editFormModel = new UpdateServiceDTO
+        {
+            FacId = service.FacId,
+            ServiceName = service.ServiceName,
+            Price = service.Price,
+            Status = service.Status,
+            Description = service.Description
+        };
+        _showModal = true;
+    }
+
+    private void CloseModal()
+    {
+        _showModal = false;
+        _createFormModel = new CreateServiceDTO();
+        _editFormModel = new UpdateServiceDTO();
+    }
+
+    private async Task HandleSubmitAsync()
+    {
+        _isSubmitting = true;
+
+        try
+        {
+            CrudServiceResponse<ServiceDTO> result;
+
+            if (_isEditMode)
+            {
+                result = await ServiceManagement.UpdateAsync(_editId, _editFormModel);
+            }
+            else
+            {
+                result = await ServiceManagement.CreateAsync(_createFormModel);
+            }
+
+            if (result.Success)
+            {
+                Toast.ShowSuccess(result.Message ?? (_isEditMode ? "Cập nhật thành công" : "Tạo mới thành công"));
+                CloseModal();
+                await LoadServicesAsync();
+            }
+            else
+            {
+                Toast.ShowError(result.Message ?? "Thao tác thất bại");
+            }
+        }
+        catch (Exception ex)
+        {
+            Toast.ShowError($"Lỗi: {ex.Message}");
+        }
+        finally
+        {
+            _isSubmitting = false;
+        }
+    }
+
+    private void ShowDeleteConfirm(ServiceDTO service)
+    {
+        _deleteTarget = service;
+        _showDeleteConfirm = true;
+    }
+
+    private void CloseDeleteConfirm()
+    {
+        _showDeleteConfirm = false;
+        _deleteTarget = null;
+    }
+
+    private async Task HandleDeleteAsync()
+    {
+        if (_deleteTarget is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var result = await ServiceManagement.DeleteAsync(_deleteTarget.ServiceId);
+            
+            if (result.Success)
+            {
+                Toast.ShowSuccess(result.Message ?? "Xóa dịch vụ thành công");
+                CloseDeleteConfirm();
+                await LoadServicesAsync();
+            }
+            else
+            {
+                Toast.ShowError(result.Message ?? "Không thể xóa dịch vụ");
+            }
+        }
+        catch (Exception ex)
+        {
+            Toast.ShowError($"Lỗi: {ex.Message}");
+        }
+    }
+
+    private async Task ClearFilter()
+    {
+        _filterFacilityId = "";
+        await LoadServicesAsync();
+    }
+}
+

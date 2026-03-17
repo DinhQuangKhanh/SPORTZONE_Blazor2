@@ -1,0 +1,79 @@
+﻿@inherits LayoutComponentBase
+@inject IAuthService AuthService
+@inject NavigationManager Navigation
+
+<div class="app-shell">
+    <header class="app-shell__header">
+        <div class="header-inner">
+            <!-- Brand -->
+            <a class="brand" href="/">
+                <div class="brand__icon">⚡</div>
+                <div>
+                    <span class="brand__title">SportZone</span>
+                    <span class="brand__badge">Portal</span>
+                </div>
+            </a>
+
+            <!-- Header Actions -->
+            <div class="header-actions">
+                <a class="btn btn-outline-success btn-sm" href="/field-list">
+                    <span class="bi bi-search me-1"></span>Tìm sân
+                </a>
+
+                <AuthorizeView>
+                    <Authorized>
+                        <div class="user-chip">
+                            <div class="user-chip__avatar">
+                                @((context.User.Identity?.Name ?? "U")[0].ToString().ToUpper())
+                            </div>
+                            <span class="user-chip__name d-none d-md-inline">
+                                @(context.User.Identity?.Name ?? "SportZone User")
+                            </span>
+                        </div>
+                        <button class="btn btn-outline-light btn-sm" @onclick="LogoutAsync">
+                            <span class="bi bi-box-arrow-right me-1"></span>Đăng xuất
+                        </button>
+                    </Authorized>
+                    <NotAuthorized>
+                        <a class="btn btn-outline-light btn-sm" href="/login">
+                            <span class="bi bi-person me-1"></span>Đăng nhập
+                        </a>
+                        <a class="btn btn-success btn-sm" href="/register">
+                            Đăng ký
+                        </a>
+                    </NotAuthorized>
+                </AuthorizeView>
+
+                <a class="btn btn-success btn-sm ms-1 d-none d-md-inline-block" href="/bookings">
+                    <span class="bi bi-calendar-plus me-1"></span>Đặt sân
+                </a>
+            </div>
+        </div>
+    </header>
+
+    <div class="app-shell__body">
+        <aside class="app-shell__sidebar">
+            <NavMenu />
+        </aside>
+        <main class="app-shell__content">
+            <div class="app-shell__content-inner">
+                @Body
+            </div>
+        </main>
+    </div>
+</div>
+
+<ToastContainer />
+
+@code {
+    private bool _isLoggingOut;
+
+    private async Task LogoutAsync()
+    {
+        if (_isLoggingOut) return;
+        _isLoggingOut = true;
+        await AuthService.LogoutAsync();
+        Navigation.NavigateTo("/", forceLoad: true);
+        _isLoggingOut = false;
+    }
+}

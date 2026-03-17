@@ -1,0 +1,43 @@
+# ============================================================
+# Dockerfile for SportZone Blazor WASM (Static Site)
+# Build context MUST be the repo root (SPORTZONE_BLAZOR/)
+# ============================================================
+
+FROM mcr.microsoft.com/dotnet/sdk:8.0 AS build
+WORKDIR /src
+
+# Copy project files
+COPY SportZone.Shared/SportZone.Shared.csproj SportZone.Shared/
+COPY SportZone_Blazor/SportZone_Blazor.csproj SportZone_Blazor/
+RUN dotnet restore SportZone_Blazor/SportZone_Blazor.csproj
+
+# Copy source
+COPY SportZone.Shared/ SportZone.Shared/
+COPY SportZone_Blazor/ SportZone_Blazor/
+
+# Publish
+RUN dotnet publish SportZone_Blazor/SportZone_Blazor.csproj -c Release -o /app/publish --no-restore
+
+# ---------- Serve with nginx ----------
+FROM nginx:alpine AS runtime
+
+# Copy published wwwroot to nginx
+COPY --from=build /app/publish/wwwroot /usr/share/nginx/html
+
+# SPA routing: redirect all requests to index.html
+RUN echo 'server { \
+    listen 80; \
+    listen [::]:80; \
+    root /usr/share/nginx/html; \
+    index index.html; \
+    location / { \
+        try_files $uri $uri/ /index.html; \
+    } \
+    location /_framework/ { \
+        add_header Cache-Control "public, max-age=31536000, immutable"; \
+    } \
+}' > /etc/nginx/conf.d/default.conf
+
+EXPOSE 80
+
+CMD ["nginx", "-g", "daemon off;"]

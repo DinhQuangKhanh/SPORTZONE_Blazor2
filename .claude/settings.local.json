@@ -1,0 +1,7 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(find '/c/Users/MSI/OneDrive/Máy tính/PRN222/SPORTZONE_Blazor/SportZone_API/SportZone.Shared' -name *.cs -type f)"
+    ]
+  }
+}

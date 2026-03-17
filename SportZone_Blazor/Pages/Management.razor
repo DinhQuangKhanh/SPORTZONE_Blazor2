@@ -1,0 +1,210 @@
+@page "/management"
+@attribute [Authorize]
+@inject AuthenticationStateProvider AuthStateProvider
+@inject NavigationManager Navigation
+
+<PageTitle>Không gian quản trị</PageTitle>
+
+<section class="mb-4">
+    <h1 class="mb-1">Không gian quản trị</h1>
+    <p class="text-secondary">Trung tâm quản lý toàn bộ hệ thống SportZone</p>
+</section>
+
+<div class="row g-4">
+    <div class="col-md-4">
+        <div class="card h-100">
+            <div class="card-body">
+                <div class="d-flex align-items-center mb-3">
+                    <div class="stat-card__icon me-3">
+                        <span class="bi bi-building"></span>
+                    </div>
+                    <div>
+                        <h5 class="mb-0">Quản lý cơ sở</h5>
+                        <small class="text-muted">Tạo, sửa, xóa cơ sở thể thao</small>
+                    </div>
+                </div>
+                <a href="/facility-manager" class="btn btn-success w-100">
+                    Mở trang quản lý <span class="bi bi-arrow-right ms-2"></span>
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-4">
+        <div class="card h-100">
+            <div class="card-body">
+                <div class="d-flex align-items-center mb-3">
+                    <div class="stat-card__icon me-3">
+                        <span class="bi bi-briefcase"></span>
+                    </div>
+                    <div>
+                        <h5 class="mb-0">Quản lý dịch vụ</h5>
+                        <small class="text-muted">Tạo, sửa, xóa dịch vụ bổ trợ</small>
+                    </div>
+                </div>
+                <a href="/service-manager" class="btn btn-success w-100">
+                    Mở trang quản lý <span class="bi bi-arrow-right ms-2"></span>
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-4">
+        <div class="card h-100">
+            <div class="card-body">
+                <div class="d-flex align-items-center mb-3">
+                    <div class="stat-card__icon me-3">
+                        <span class="bi bi-people"></span>
+                    </div>
+                    <div>
+                        <h5 class="mb-0">Quản lý nhân viên</h5>
+                        <small class="text-muted">Tạo, sửa, xóa nhân viên</small>
+                    </div>
+                </div>
+                <a href="/staff-manager" class="btn btn-success w-100">
+                    Mở trang quản lý <span class="bi bi-arrow-right ms-2"></span>
+                </a>
+            </div>
+        </div>
+    </div>
+
+    @if (_isFieldOwner)
+    {
+        <div class="col-md-4">
+            <div class="card h-100">
+                <div class="card-body">
+                    <div class="d-flex align-items-center mb-3">
+                        <div class="stat-card__icon me-3">
+                            <span class="bi bi-cash-coin"></span>
+                        </div>
+                        <div>
+                            <h5 class="mb-0">Bảng giá</h5>
+                            <small class="text-muted">Quản lý giá theo khung giờ</small>
+                        </div>
+                    </div>
+                    <a href="/field-pricing-manager" class="btn btn-success w-100">
+                        Mở trang quản lý <span class="bi bi-arrow-right ms-2"></span>
+                    </a>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-4">
+            <div class="card h-100">
+                <div class="card-body">
+                    <div class="d-flex align-items-center mb-3">
+                        <div class="stat-card__icon me-3">
+                            <span class="bi bi-percent"></span>
+                        </div>
+                        <div>
+                            <h5 class="mb-0">Khuyến mãi</h5>
+                            <small class="text-muted">Quản lý chương trình giảm giá</small>
+                        </div>
+                    </div>
+                    <a href="/discount-manager" class="btn btn-success w-100">
+                        Mở trang quản lý <span class="bi bi-arrow-right ms-2"></span>
+                    </a>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-4">
+            <div class="card h-100">
+                <div class="card-body">
+                    <div class="d-flex align-items-center mb-3">
+                        <div class="stat-card__icon me-3">
+                            <span class="bi bi-file-text"></span>
+                        </div>
+                        <div>
+                            <h5 class="mb-0">Quy định cơ sở</h5>
+                            <small class="text-muted">Quản lý quy định và chính sách</small>
+                        </div>
+                    </div>
+                    <a href="/regulation-facility-manager" class="btn btn-success w-100">
+                        Mở trang quản lý <span class="bi bi-arrow-right ms-2"></span>
+                    </a>
+                </div>
+            </div>
+        </div>
+    }
+
+    @if (_isFieldOwner || _isStaff)
+    {
+        <div class="col-md-4">
+            <div class="card h-100">
+                <div class="card-body">
+                    <div class="d-flex align-items-center mb-3">
+                        <div class="stat-card__icon me-3">
+                            <span class="bi bi-calendar-check"></span>
+                        </div>
+                        <div>
+                            <h5 class="mb-0">Quản lý đơn đặt</h5>
+                            <small class="text-muted">Xem và quản lý đơn đặt sân</small>
+                        </div>
+                    </div>
+                    <a href="/order-manager" class="btn btn-success w-100">
+                        Mở trang quản lý <span class="bi bi-arrow-right ms-2"></span>
+                    </a>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-4">
+            <div class="card h-100">
+                <div class="card-body">
+                    <div class="d-flex align-items-center mb-3">
+                        <div class="stat-card__icon me-3">
+                            <span class="bi bi-cash-stack"></span>
+                        </div>
+                        <div>
+                            <h5 class="mb-0">Báo cáo tài chính</h5>
+                            <small class="text-muted">Thống kê doanh thu</small>
+                        </div>
+                    </div>
+                    <a href="/revenue-manager" class="btn btn-success w-100">
+                        Mở trang quản lý <span class="bi bi-arrow-right ms-2"></span>
+                    </a>
+                </div>
+            </div>
+        </div>
+    }
+
+    <div class="col-md-4">
+        <div class="card h-100">
+            <div class="card-body">
+                <div class="d-flex align-items-center mb-3">
+                    <div class="stat-card__icon me-3">
+                        <span class="bi bi-gear"></span>
+                    </div>
+                    <div>
+                        <h5 class="mb-0">Cài đặt hệ thống</h5>
+                        <small class="text-muted">Quy định & cấu hình</small>
+                    </div>
+                </div>
+                <button class="btn btn-outline-secondary w-100" disabled>
+                    Sắp ra mắt
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    private string? _currentUserRole;
+    private bool _isFieldOwner => _currentUserRole == "2";
+    private bool _isStaff => _currentUserRole == "4";
+
+    protected override async Task OnInitializedAsync()
+    {
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        var roleClaim = authState.User.FindFirst(System.Security.Claims.ClaimTypes.Role);
+        _currentUserRole = roleClaim?.Value;
+        
+        // Customers (RoleId "1") cannot access manager pages
+        if (_currentUserRole == "1")
+        {
+            Navigation.NavigateTo("/", forceLoad: true);
+            return;
+        }
+    }
+}

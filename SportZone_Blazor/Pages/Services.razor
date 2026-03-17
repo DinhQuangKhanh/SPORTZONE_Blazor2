@@ -1,0 +1,88 @@
+@page "/services"
+@inject IServiceCatalog ServiceCatalog
+
+<PageTitle>Dịch vụ SportZone</PageTitle>
+
+<section class="mb-4">
+    <h1>Dịch vụ bổ trợ</h1>
+    <p class="text-secondary">Nguồn dữ liệu từ <code>api/Service/GetAllService</code>.</p>
+</section>
+
+<div class="card mb-4">
+    <div class="card-body">
+        <div class="row g-3">
+            <div class="col-md-6">
+                <label class="form-label text-muted">Từ khóa</label>
+                <input class="form-control" @bind="_searchText" placeholder="Tên dịch vụ..." />
+            </div>
+            <div class="col-md-6 align-self-end text-end">
+                <button class="btn btn-outline-secondary me-2" @onclick="ClearSearch">Xóa</button>
+                <button class="btn btn-success" @onclick="ApplySearch">Tìm kiếm</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@if (_isLoading)
+{
+    <LoadingIndicator Message="Đang tải dịch vụ..." />
+}
+else if (_services.Count == 0)
+{
+    <p class="text-muted">Không có dịch vụ phù hợp.</p>
+}
+else
+{
+    <div class="row g-3">
+        @foreach (var service in _services)
+        {
+            <div class="col-md-6 col-lg-4">
+                <ServiceCard Service="service" />
+            </div>
+        }
+    </div>
+}
+
+@code {
+    private IReadOnlyList<ServiceModel> _services = Array.Empty<ServiceModel>();
+    private IReadOnlyList<ServiceModel> _allServices = Array.Empty<ServiceModel>();
+    private bool _isLoading = true;
+    private string? _searchText;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _isLoading = true;
+        _allServices = await ServiceCatalog.GetServicesAsync();
+        _services = _allServices;
+        _isLoading = false;
+    }
+
+    private Task ApplySearch()
+    {
+        if (string.IsNullOrWhiteSpace(_searchText))
+        {
+            _services = _allServices;
+        }
+        else
+        {
+            _services = _allServices
+                .Where(s => s.ServiceName?.Contains(_searchText, StringComparison.OrdinalIgnoreCase) == true)
+                .ToList();
+        }
+
+        return Task.CompletedTask;
+    }
+
+    private Task ClearSearch()
+    {
+        _searchText = null;
+        _services = _allServices;
+        return Task.CompletedTask;
+    }
+}
+

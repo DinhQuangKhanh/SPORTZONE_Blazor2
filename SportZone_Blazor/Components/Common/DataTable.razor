@@ -1,0 +1,52 @@
+@typeparam TItem
+
+<div class="table-responsive">
+    <table class="table table-hover">
+        <thead>
+            <tr>
+                @HeaderTemplate
+                @if (Actions is not null)
+                {
+                    <th style="width: 120px;">Thao tác</th>
+                }
+            </tr>
+        </thead>
+        <tbody>
+            @if (Items is null || !Items.Any())
+            {
+                <tr>
+                    <td colspan="100" class="text-center text-muted py-4">
+                        @(EmptyMessage ?? "Không có dữ liệu")
+                    </td>
+                </tr>
+            }
+            else
+            {
+                @foreach (var item in Items)
+                {
+                    <tr>
+                        @if (RowTemplate is not null)
+                        {
+                            @RowTemplate(item)
+                        }
+                        @if (Actions is not null)
+                        {
+                            <td>
+                                @Actions(item)
+                            </td>
+                        }
+                    </tr>
+                }
+            }
+        </tbody>
+    </table>
+</div>
+
+@code {
+    [Parameter] public IEnumerable<TItem>? Items { get; set; }
+    [Parameter] public RenderFragment? HeaderTemplate { get; set; }
+    [Parameter] public RenderFragment<TItem>? RowTemplate { get; set; }
+    [Parameter] public RenderFragment<TItem>? Actions { get; set; }
+    [Parameter] public string? EmptyMessage { get; set; }
+}
+

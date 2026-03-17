@@ -1,0 +1,410 @@
+@page "/payments"
+@inject IBookingService BookingService
+@inject ITokenStore TokenStore
+@inject IToastService Toast
+@inject NavigationManager Navigation
+@attribute [Authorize]
+@using SportZone.Shared.DTOs
+
+<PageTitle>Lịch sử thanh toán</PageTitle>
+
+<section class="mb-4">
+    <div class="d-flex justify-content-between align-items-center">
+        <div>
+            <h1 class="mb-1">Lịch sử thanh toán</h1>
+            <p class="text-secondary">Xem lịch sử đặt sân và thanh toán của bạn</p>
+        </div>
+        <button class="btn btn-success" @onclick="GoToBookings">
+            <span class="bi bi-plus-circle me-2"></span>Đặt sân mới
+        </button>
+    </div>
+</section>
+
+@if (_isLoading)
+{
+    <LoadingIndicator Message="Đang tải lịch sử thanh toán..." />
+}
+else if (!string.IsNullOrWhiteSpace(_error))
+{
+    <div class="alert alert-danger">
+        <strong>Lỗi:</strong> @_error
+        <button class="btn btn-link p-0 ms-2" @onclick="LoadBookingsAsync">Thử lại</button>
+    </div>
+}
+else if (!_bookings.Any())
+{
+    <div class="card">
+        <div class="card-body text-center py-5">
+            <span class="bi bi-receipt display-1 text-muted d-block mb-3"></span>
+            <h4 class="text-muted">Chưa có lịch sử thanh toán</h4>
+            <p class="text-muted">Bạn chưa có đơn đặt sân nào. Hãy bắt đầu đặt sân ngay!</p>
+            <button class="btn btn-success" @onclick="GoToBookings">
+                <span class="bi bi-calendar-check me-2"></span>Đặt sân ngay
+            </button>
+        </div>
+    </div>
+}
+else
+{
+    <div class="card">
+        <div class="card-body">
+            <div class="table-responsive">
+                <table class="table table-hover">
+                    <thead>
+                        <tr>
+                            <th>Mã đặt sân</th>
+                            <th>Sân</th>
+                            <th>Ngày đặt</th>
+                            <th>Thời gian</th>
+                            <th>Khách hàng</th>
+                            <th>Tổng tiền</th>
+                            <th>Trạng thái</th>
+                            <th>Thanh toán</th>
+                            <th>Thao tác</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var booking in _bookings.OrderByDescending(b => b.CreateAt))
+                        {
+                            <tr>
+                                <td>
+                                    <strong>#@booking.BookingId</strong>
+                                </td>
+                                <td>
+                                    <div>
+                                        <strong>@(booking.FieldName ?? "N/A")</strong>
+                                        @if (!string.IsNullOrWhiteSpace(booking.FacilityName))
+                                        {
+                                            <br />
+                                            <small class="text-muted">@booking.FacilityName</small>
+                                        }
+                                    </div>
+                                </td>
+                                <td>
+                                    @if (booking.Date.HasValue)
+                                    {
+                                        <span>@booking.Date.Value.ToString("dd/MM/yyyy")</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted">-</span>
+                                    }
+                                </td>
+                                <td>
+                                    @if (booking.StartTime.HasValue && booking.EndTime.HasValue)
+                                    {
+                                        <span>@booking.StartTime.Value.ToString("HH:mm") - @booking.EndTime.Value.ToString("HH:mm")</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted">-</span>
+                                    }
+                                </td>
+                                <td>
+                                    @if (!string.IsNullOrWhiteSpace(booking.CustomerName))
+                                    {
+                                        <span>@booking.CustomerName</span>
+                                    }
+                                    else if (!string.IsNullOrWhiteSpace(booking.GuestName))
+                                    {
+                                        <span>@booking.GuestName <small class="text-muted">(Khách)</small></span>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted">-</span>
+                                    }
+                                </td>
+                                <td>
+                                    @if (booking.TotalAmount.HasValue)
+                                    {
+                                        <strong class="text-success">@(booking.TotalAmount.Value.ToString("N0")) VND</strong>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted">-</span>
+                                    }
+                                </td>
+                                <td>
+                                    @if (!string.IsNullOrWhiteSpace(booking.Status))
+                                    {
+                                        var statusClass = booking.Status.ToLower() switch
+                                        {
+                                            "confirmed" or "đã xác nhận" => "bg-success",
+                                            "pending" or "chờ xác nhận" => "bg-warning",
+                                            "cancelled" or "đã hủy" => "bg-danger",
+                                            _ => "bg-secondary"
+                                        };
+                                        <span class="badge @statusClass">@booking.Status</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge bg-secondary">-</span>
+                                    }
+                                </td>
+                                <td>
+                                    @if (!string.IsNullOrWhiteSpace(booking.StatusPayment))
+                                    {
+                                        var paymentClass = booking.StatusPayment.ToLower() switch
+                                        {
+                                            "paid" or "đã thanh toán" => "bg-success",
+                                            "pending" or "chờ thanh toán" => "bg-warning",
+                                            "failed" or "thất bại" => "bg-danger",
+                                            _ => "bg-secondary"
+                                        };
+                                        <span class="badge @paymentClass">@booking.StatusPayment</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge bg-secondary">-</span>
+                                    }
+                                </td>
+                                <td>
+                                    <button class="btn btn-sm btn-outline-primary" @onclick="() => ViewBookingDetail(booking.BookingId)">
+                                        <span class="bi bi-eye me-1"></span>Chi tiết
+                                    </button>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- Payment Methods Info -->
+    <div class="card mt-4">
+        <div class="card-header bg-info text-white">
+            <h5 class="mb-0">
+                <span class="bi bi-info-circle me-2"></span>Thông tin thanh toán
+            </h5>
+        </div>
+        <div class="card-body">
+            <div class="row g-4">
+                <div class="col-md-4">
+                    <div class="text-center">
+                        <div class="mb-3">
+                            <span class="bi bi-credit-card display-4 text-primary"></span>
+                        </div>
+                        <h6>VNPay</h6>
+                        <p class="text-muted small mb-0">
+                            Thanh toán trực tuyến qua VNPay. Hỗ trợ thẻ ATM, thẻ tín dụng và ví điện tử.
+                        </p>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="text-center">
+                        <div class="mb-3">
+                            <span class="bi bi-shield-check display-4 text-success"></span>
+                        </div>
+                        <h6>Bảo mật</h6>
+                        <p class="text-muted small mb-0">
+                            Tất cả giao dịch được mã hóa và bảo mật theo tiêu chuẩn PCI DSS.
+                        </p>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="text-center">
+                        <div class="mb-3">
+                            <span class="bi bi-clock-history display-4 text-warning"></span>
+                        </div>
+                        <h6>Xử lý nhanh</h6>
+                        <p class="text-muted small mb-0">
+                            Xác nhận thanh toán ngay sau khi hoàn tất. Nhận email xác nhận trong vài phút.
+                        </p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+<Modal IsVisible="_showDetailModal" Title="Chi tiết đặt sân" Size="ModalSize.Large" OnClose="CloseDetailModal">
+    <ChildContent>
+        @if (_selectedBooking != null)
+        {
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <h6>Thông tin đặt sân</h6>
+                    <table class="table table-sm">
+                        <tr>
+                            <td><strong>Mã đặt sân:</strong></td>
+                            <td>#@_selectedBooking.BookingId</td>
+                        </tr>
+                        <tr>
+                            <td><strong>Sân:</strong></td>
+                            <td>@(_selectedBooking.FieldName ?? "N/A")</td>
+                        </tr>
+                        <tr>
+                            <td><strong>Cơ sở:</strong></td>
+                            <td>@(_selectedBooking.FacilityName ?? "N/A")</td>
+                        </tr>
+                        @if (!string.IsNullOrWhiteSpace(_selectedBooking.FacilityAddress))
+                        {
+                            <tr>
+                                <td><strong>Địa chỉ:</strong></td>
+                                <td>@_selectedBooking.FacilityAddress</td>
+                            </tr>
+                        }
+                        @if (_selectedBooking.Date.HasValue)
+                        {
+                            <tr>
+                                <td><strong>Ngày:</strong></td>
+                                <td>@_selectedBooking.Date.Value.ToString("dd/MM/yyyy")</td>
+                            </tr>
+                        }
+                        @if (_selectedBooking.StartTime.HasValue && _selectedBooking.EndTime.HasValue)
+                        {
+                            <tr>
+                                <td><strong>Thời gian:</strong></td>
+                                <td>@_selectedBooking.StartTime.Value.ToString("HH:mm") - @_selectedBooking.EndTime.Value.ToString("HH:mm")</td>
+                            </tr>
+                        }
+                        @if (_selectedBooking.CreateAt.HasValue)
+                        {
+                            <tr>
+                                <td><strong>Ngày tạo:</strong></td>
+                                <td>@_selectedBooking.CreateAt.Value.ToString("dd/MM/yyyy HH:mm")</td>
+                            </tr>
+                        }
+                    </table>
+                </div>
+                <div class="col-md-6">
+                    <h6>Thông tin khách hàng</h6>
+                    <table class="table table-sm">
+                        @if (!string.IsNullOrWhiteSpace(_selectedBooking.CustomerName))
+                        {
+                            <tr>
+                                <td><strong>Tên khách hàng:</strong></td>
+                                <td>@_selectedBooking.CustomerName</td>
+                            </tr>
+                        }
+                        @if (!string.IsNullOrWhiteSpace(_selectedBooking.GuestName))
+                        {
+                            <tr>
+                                <td><strong>Tên khách:</strong></td>
+                                <td>@_selectedBooking.GuestName</td>
+                            </tr>
+                        }
+                        @if (!string.IsNullOrWhiteSpace(_selectedBooking.GuestPhone))
+                        {
+                            <tr>
+                                <td><strong>Số điện thoại:</strong></td>
+                                <td>@_selectedBooking.GuestPhone</td>
+                            </tr>
+                        }
+                        <tr>
+                            <td><strong>Trạng thái:</strong></td>
+                            <td>
+                                @if (!string.IsNullOrWhiteSpace(_selectedBooking.Status))
+                                {
+                                    var statusClass = _selectedBooking.Status.ToLower() switch
+                                    {
+                                        "confirmed" or "đã xác nhận" => "bg-success",
+                                        "pending" or "chờ xác nhận" => "bg-warning",
+                                        "cancelled" or "đã hủy" => "bg-danger",
+                                        _ => "bg-secondary"
+                                    };
+                                    <span class="badge @statusClass">@_selectedBooking.Status</span>
+                                }
+                            </td>
+                        </tr>
+                        <tr>
+                            <td><strong>Thanh toán:</strong></td>
+                            <td>
+                                @if (!string.IsNullOrWhiteSpace(_selectedBooking.StatusPayment))
+                                {
+                                    var paymentClass = _selectedBooking.StatusPayment.ToLower() switch
+                                    {
+                                        "paid" or "đã thanh toán" => "bg-success",
+                                        "pending" or "chờ thanh toán" => "bg-warning",
+                                        "failed" or "thất bại" => "bg-danger",
+                                        _ => "bg-secondary"
+                                    };
+                                    <span class="badge @paymentClass">@_selectedBooking.StatusPayment</span>
+                                }
+                            </td>
+                        </tr>
+                    </table>
+                </div>
+                @if (_selectedBooking.TotalAmount.HasValue)
+                {
+                    <div class="col-12">
+                        <div class="alert alert-success mb-0">
+                            <div class="d-flex justify-content-between align-items-center">
+                                <strong>Tổng tiền:</strong>
+                                <strong class="fs-5">@(_selectedBooking.TotalAmount.Value.ToString("N0")) VND</strong>
+                            </div>
+                        </div>
+                    </div>
+                }
+                @if (!string.IsNullOrWhiteSpace(_selectedBooking.Notes))
+                {
+                    <div class="col-12">
+                        <h6>Ghi chú</h6>
+                        <p class="text-muted">@_selectedBooking.Notes</p>
+                    </div>
+                }
+            </div>
+        }
+    </ChildContent>
+</Modal>
+
+@code {
+    private IReadOnlyList<BookingResponseDTO> _bookings = Array.Empty<BookingResponseDTO>();
+    private bool _isLoading = true;
+    private string? _error;
+    private int _currentUserId;
+    private bool _showDetailModal;
+    private BookingResponseDTO? _selectedBooking;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var user = await TokenStore.GetUserAsync();
+        if (user != null)
+        {
+            _currentUserId = user.UId;
+            await LoadBookingsAsync();
+        }
+        else
+        {
+            _error = "Vui lòng đăng nhập để xem lịch sử thanh toán.";
+            _isLoading = false;
+        }
+    }
+
+    private async Task LoadBookingsAsync()
+    {
+        _isLoading = true;
+        _error = null;
+
+        try
+        {
+            _bookings = await BookingService.GetUserBookingsAsync(_currentUserId);
+        }
+        catch (Exception ex)
+        {
+            _error = $"Lỗi khi tải lịch sử thanh toán: {ex.Message}";
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private void ViewBookingDetail(int bookingId)
+    {
+        _selectedBooking = _bookings.FirstOrDefault(b => b.BookingId == bookingId);
+        _showDetailModal = true;
+    }
+
+    private void CloseDetailModal()
+    {
+        _showDetailModal = false;
+        _selectedBooking = null;
+    }
+
+    private void GoToBookings()
+    {
+        Navigation.NavigateTo("/bookings");
+    }
+}

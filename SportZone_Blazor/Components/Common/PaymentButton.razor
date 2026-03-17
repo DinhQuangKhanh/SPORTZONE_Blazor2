@@ -1,0 +1,75 @@
+@inject IPaymentService PaymentService
+@inject NavigationManager Navigation
+@inject IToastService Toast
+@inject AuthenticationStateProvider AuthStateProvider
+@using SportZone.Shared.DTOs
+
+<button class="btn btn-success btn-lg" disabled="@(_isProcessing || !_canProcess)" @onclick="ProcessPaymentAsync">
+    @if (_isProcessing)
+    {
+        <span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>
+        <span>Đang xử lý...</span>
+    }
+    else
+    {
+        <span class="bi bi-credit-card me-2"></span>
+        <span>Thanh toán qua VNPay</span>
+    }
+</button>
+
+@code {
+    [Parameter] public BookingCreateDTO BookingData { get; set; } = new();
+    [Parameter] public EventCallback<PaymentResult> OnPaymentInitiated { get; set; }
+    [Parameter] public bool CanProcess { get; set; } = true;
+
+    private bool _isProcessing;
+    private bool _canProcess => CanProcess && BookingData.SelectedSlotIds?.Any() == true;
+
+    private async Task ProcessPaymentAsync()
+    {
+        if (_isProcessing || !_canProcess)
+        {
+            return;
+        }
+
+        _isProcessing = true;
+
+        try
+        {
+            // Get current user ID if logged in
+            var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+            var userIdClaim = authState.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier);
+            if (userIdClaim is not null && int.TryParse(userIdClaim.Value, out var userId))
+            {
+                BookingData.UserId = userId;
+            }
+
+            // Call payment API
+            var result = await PaymentService.CalculateAndPayAsync(BookingData);
+
+            if (result.Success && !string.IsNullOrWhiteSpace(result.PaymentUrl))
+            {
+                Toast.ShowSuccess("Đang chuyển hướng đến VNPay...");
+                
+                // Notify parent component
+                await OnPaymentInitiated.InvokeAsync(result);
+                
+                // Redirect to VNPay
+                Navigation.NavigateTo(result.PaymentUrl, forceLoad: true);
+            }
+            else
+            {
+                Toast.ShowError(result.Message ?? "Không thể tạo URL thanh toán");
+            }
+        }
+        catch (Exception ex)
+        {
+            Toast.ShowError($"Lỗi: {ex.Message}");
+        }
+        finally
+        {
+            _isProcessing = false;
+        }
+    }
+}
+
